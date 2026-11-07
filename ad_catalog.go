@@ -364,4 +364,105 @@ var adCatalog = []Tool{
 				Placeholder: "get writable", Desc: "bloodyAD subcommand, e.g. 'get writable' or 'add user ...'"},
 		},
 	},
+
+	// ── more enumeration & movement (HackTricks: AD Methodology) ───────────
+	{
+		Name: "smbmap", Binary: "smbmap", Category: "ad enum",
+		Desc: "Enumerate SMB shares and permissions across a host/domain",
+		Flags: []Flag{
+			{Flag: "-H", Name: "Host", Kind: KindString, Required: true,
+				Placeholder: "10.10.10.1", Desc: "Target host/IP"},
+			{Flag: "-u", Name: "Username", Kind: KindString, Placeholder: "user", Desc: "Domain user ('' for null session)"},
+			{Flag: "-p", Name: "Password", Kind: KindString, Placeholder: "Passw0rd! or hash", Desc: "Password or LM:NT hash"},
+			{Flag: "-d", Name: "Domain", Kind: KindString, Placeholder: "corp.local", Desc: "AD domain"},
+			{Flag: "-R", Name: "Recurse", Kind: KindBool, Desc: "Recursively list readable shares"},
+		},
+	},
+	{
+		Name: "GetADUsers · list users", Binary: "GetADUsers.py", Category: "ad enum",
+		Desc: "Dump all domain users (and lastlogon/pwdLastSet) over LDAP (impacket)",
+		Flags: []Flag{
+			{Flag: "-all", Name: "All users", Kind: KindBool, Enabled: true, Desc: "List every user, not just active ones"},
+			{Flag: "-dc-ip", Name: "DC IP", Kind: KindString, Required: true,
+				Placeholder: "10.10.10.1", Desc: "Domain controller IP"},
+			{Name: "Target", Kind: KindString, Positional: true, Required: true,
+				Placeholder: "corp.local/user:Passw0rd!", Desc: "domain/user:password credential"},
+		},
+	},
+	{
+		Name: "lookupsid · RID brute", Binary: "lookupsid.py", Category: "ad enum",
+		Desc: "Enumerate domain users/groups by brute-forcing RIDs via MS-LSAT (impacket)",
+		Flags: []Flag{
+			{Name: "Target", Kind: KindString, Positional: true, Required: true,
+				Placeholder: "corp.local/user:Passw0rd!@10.10.10.1", Desc: "domain/user:password@dc-ip"},
+			{Flag: "-dc-ip", Name: "DC IP", Kind: KindString, Placeholder: "10.10.10.1", Desc: "Domain controller IP (if not in target)"},
+		},
+	},
+	{
+		Name: "ldapdomaindump", Binary: "ldapdomaindump", Category: "ad enum",
+		Desc: "Dump users, groups, computers & policies to HTML/JSON/grep over LDAP",
+		Flags: []Flag{
+			{Flag: "-u", Name: "Username", Kind: KindString, Required: true,
+				Placeholder: "corp.local\\user", Desc: "DOMAIN\\user"},
+			{Flag: "-p", Name: "Password", Kind: KindString, Placeholder: "Passw0rd!", Desc: "Password"},
+			{Flag: "-o", Name: "Output dir", Kind: KindString, Value: "./ldapdump", Desc: "Directory for the dump"},
+			{Name: "DC", Kind: KindString, Positional: true, Required: true,
+				Placeholder: "10.10.10.1", Desc: "Domain controller host/IP"},
+		},
+	},
+	{
+		Name: "atexec · task exec", Binary: "atexec.py", Category: "ad movement",
+		Desc: "Run a command via the Windows Task Scheduler over SMB (impacket)",
+		Flags: []Flag{
+			{Name: "Target", Kind: KindString, Positional: true, Required: true,
+				Placeholder: "corp.local/user:Passw0rd!@10.10.10.1", Desc: "domain/user:password@host"},
+			{Name: "Command", Kind: KindString, Positional: true, Required: true,
+				Placeholder: "whoami", Desc: "Command to execute as the target runs the task"},
+		},
+	},
+	{
+		Name: "smbexec · semi-interactive", Binary: "smbexec.py", Category: "ad movement",
+		Desc: "Semi-interactive shell over SMB using a service — quieter than psexec (impacket)",
+		Flags: []Flag{
+			{Name: "Target", Kind: KindString, Positional: true, Required: true,
+				Placeholder: "corp.local/user:Passw0rd!@10.10.10.1", Desc: "domain/user:password@host"},
+			{Flag: "-hashes", Name: "NTLM hashes", Kind: KindString, Placeholder: "LM:NT", Desc: "Pass-the-hash instead of a password"},
+		},
+	},
+	{
+		Name: "dcomexec · DCOM exec", Binary: "dcomexec.py", Category: "ad movement",
+		Desc: "Execute commands via DCOM (MMC20/ShellWindows) — an alternative to wmiexec (impacket)",
+		Flags: []Flag{
+			{Name: "Target", Kind: KindString, Positional: true, Required: true,
+				Placeholder: "corp.local/user:Passw0rd!@10.10.10.1", Desc: "domain/user:password@host"},
+			{Flag: "-object", Name: "DCOM object", Kind: KindChoice, Value: "MMC20",
+				Choices: []string{"MMC20", "ShellWindows", "ShellBrowserWindow"}, Desc: "DCOM object to abuse"},
+		},
+	},
+	{
+		Name: "lsassy · remote LSASS", Binary: "lsassy", Category: "ad creds",
+		Desc: "Remotely dump & parse LSASS secrets across hosts (reads with secretsdump-like methods)",
+		Flags: []Flag{
+			{Flag: "-u", Name: "Username", Kind: KindString, Required: true,
+				Placeholder: "user", Desc: "Domain user (needs local admin on target)"},
+			{Flag: "-p", Name: "Password", Kind: KindString, Placeholder: "Passw0rd!", Desc: "Password or use -H for hash"},
+			{Flag: "-d", Name: "Domain", Kind: KindString, Placeholder: "corp.local", Desc: "AD domain"},
+			{Name: "Target", Kind: KindString, Positional: true, Required: true,
+				Placeholder: "10.10.10.1", Desc: "Target host/IP"},
+		},
+	},
+	{
+		Name: "hashcat · crack tickets", Binary: "hashcat", Category: "ad creds",
+		Desc: "Crack Kerberoast (-m 13100) / AS-REP (-m 18200) hashes offline with a wordlist",
+		Flags: []Flag{
+			{Flag: "-m", Name: "Hash mode", Kind: KindChoice, Value: "13100",
+				Choices: []string{"13100", "18200", "1000", "5600"}, Desc: "13100 TGS-REP, 18200 AS-REP, 1000 NTLM, 5600 NetNTLMv2"},
+			{Flag: "-a", Name: "Attack mode", Kind: KindChoice, Value: "0",
+				Choices: []string{"0", "3"}, Desc: "0 dictionary, 3 mask/brute"},
+			{Name: "Hash file", Kind: KindString, Positional: true, Required: true,
+				Placeholder: "hashes.txt", Desc: "File of captured hashes"},
+			{Name: "Wordlist", Kind: KindString, Positional: true,
+				Placeholder: "/usr/share/wordlists/rockyou.txt", Desc: "Wordlist (attack mode 0)"},
+		},
+	},
 }

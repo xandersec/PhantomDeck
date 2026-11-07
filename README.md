@@ -316,7 +316,7 @@ paste into your proxy (quotes and all), with no wrapper to strip.
 
 ## Build & run
 
-Go 1.27+ is required. This repo was set up with Go installed to `~/go-sdk/go`,
+Go 1.27+ is required. This repo was set up with Go installed to `~/.local/share/go-sdk/go`,
 so either run `source ~/.bashrc` (adds it to PATH) or let `run.sh` find it:
 
 ```bash

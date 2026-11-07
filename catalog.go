@@ -272,4 +272,89 @@ var catalog = []Tool{
 				Choices: []string{"txt", "html", "csv", "json", "xml"}, Desc: "Output format"},
 		},
 	},
+
+	// ── Recon: more subdomain sources (HackTricks: External Recon) ──────────
+	{
+		Name: "assetfinder", Binary: "assetfinder", Category: "recon",
+		Desc: "Find subdomains from many passive sources (Tomnomnom)",
+		Flags: []Flag{
+			{Name: "Domain", Kind: KindString, Positional: true, Required: true,
+				Placeholder: "example.com", Desc: "Root domain to enumerate"},
+			{Flag: "--subs-only", Name: "Subs only", Kind: KindBool, Enabled: true, Desc: "Only output subdomains (no related domains)"},
+		},
+	},
+	{
+		Name: "findomain", Binary: "findomain", Category: "recon",
+		Desc: "Fast cross-platform subdomain enumerator",
+		Flags: []Flag{
+			{Flag: "-t", Name: "Domain", Kind: KindString, Required: true,
+				Placeholder: "example.com", Desc: "Target root domain"},
+			{Flag: "-q", Name: "Quiet", Kind: KindBool, Enabled: true, Desc: "Only print subdomains (pipe-friendly)"},
+			{Flag: "-u", Name: "Output file", Kind: KindString, Placeholder: "subs.txt", Desc: "Write results to file"},
+		},
+	},
+	{
+		Name: "theHarvester", Binary: "theHarvester", Category: "recon",
+		Desc: "OSINT gather of subdomains, emails, hosts & names from public sources",
+		Flags: []Flag{
+			{Flag: "-d", Name: "Domain", Kind: KindString, Required: true,
+				Placeholder: "example.com", Desc: "Target domain"},
+			{Flag: "-b", Name: "Sources", Kind: KindString, Value: "all",
+				Placeholder: "all", Desc: "Data sources (crtsh,bing,duckduckgo,... or 'all')"},
+			{Flag: "-l", Name: "Limit", Kind: KindInt, Value: "500", Desc: "Limit number of results per source"},
+			{Flag: "-f", Name: "Output file", Kind: KindString, Placeholder: "harvest", Desc: "Write JSON/XML report (basename)"},
+		},
+	},
+	{
+		Name: "dnsrecon", Binary: "dnsrecon", Category: "recon",
+		Desc: "DNS enumeration: records, zone transfer, brute-force, SRV",
+		Flags: []Flag{
+			{Flag: "-d", Name: "Domain", Kind: KindString, Required: true,
+				Placeholder: "example.com", Desc: "Target domain"},
+			{Flag: "-t", Name: "Type", Kind: KindChoice, Value: "std",
+				Choices: []string{"std", "axfr", "brt", "srv", "rvl"}, Desc: "Enumeration type (std, zone transfer, brute, SRV, reverse)"},
+			{Flag: "-D", Name: "Wordlist", Kind: KindString, Placeholder: "subdomains.txt", Desc: "Wordlist for -t brt"},
+			{Flag: "-n", Name: "Nameserver", Kind: KindString, Placeholder: "ns1.example.com", Desc: "Specific DNS server to query"},
+		},
+	},
+	{
+		Name: "shuffledns", Binary: "shuffledns", Category: "recon",
+		Desc: "massdns wrapper: resolve & brute-force subdomains at scale",
+		Flags: []Flag{
+			{Flag: "-d", Name: "Domain", Kind: KindString, Required: true,
+				Placeholder: "example.com", Desc: "Target root domain"},
+			{Flag: "-w", Name: "Wordlist", Kind: KindString, Placeholder: "subdomains.txt", Desc: "Subdomain wordlist (brute mode)"},
+			{Flag: "-r", Name: "Resolvers", Kind: KindString, Required: true,
+				Placeholder: "resolvers.txt", Desc: "File of trusted DNS resolvers"},
+			{Flag: "-mode", Name: "Mode", Kind: KindChoice, Value: "bruteforce",
+				Choices: []string{"bruteforce", "resolve"}, Desc: "Brute-force names or just resolve a list"},
+			{Flag: "-silent", Name: "Silent", Kind: KindBool, Enabled: true, Desc: "Pipe-friendly output"},
+		},
+	},
+	{
+		Name: "puredns", Binary: "puredns bruteforce", Category: "recon",
+		Desc: "Accurate mass DNS brute-force with wildcard filtering (massdns)",
+		Flags: []Flag{
+			{Name: "Wordlist", Kind: KindString, Positional: true, Required: true,
+				Placeholder: "subdomains.txt", Desc: "Subdomain wordlist to brute-force"},
+			{Name: "Domain", Kind: KindString, Positional: true, Required: true,
+				Placeholder: "example.com", Desc: "Target root domain"},
+			{Flag: "-r", Name: "Resolvers", Kind: KindString, Placeholder: "resolvers.txt", Desc: "File of trusted DNS resolvers"},
+			{Flag: "-w", Name: "Output file", Kind: KindString, Placeholder: "resolved.txt", Desc: "Write valid subdomains to file"},
+		},
+	},
+
+	// ── Probing: wide port scan (HackTricks: External Recon) ────────────────
+	{
+		Name: "masscan", Binary: "sudo masscan", Category: "probe",
+		Desc: "Internet-scale async TCP port scanner (set a sane --rate)",
+		Flags: []Flag{
+			{Name: "Target", Kind: KindString, Positional: true, Required: true,
+				Placeholder: "10.10.10.0/24", Desc: "Host/CIDR to scan (or -iL file)"},
+			{Flag: "-p", Name: "Ports", Kind: KindString, Required: true,
+				Placeholder: "80,443,8000-9000", Desc: "Ports or ranges ('0-65535' for all)"},
+			{Flag: "--rate", Name: "Rate", Kind: KindString, Value: "1000", Desc: "Packets per second (keep low on real networks)"},
+			{Flag: "-oL", Name: "Output file", Kind: KindString, Placeholder: "masscan.txt", Desc: "Write results (list format)"},
+		},
+	},
 }

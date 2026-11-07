@@ -21,8 +21,8 @@ fi
 
 # Optionally rebuild so the binary matches this box exactly.
 if [ "${1:-}" = "--build" ]; then
-	if [ -x "$HOME/go-sdk/go/bin/go" ]; then
-		export PATH="$HOME/go-sdk/go/bin:$PATH"
+	if [ -x "$HOME/.local/share/go-sdk/go/bin/go" ]; then
+		export PATH="$HOME/.local/share/go-sdk/go/bin:$PATH"
 	fi
 	if ! command -v go >/dev/null 2>&1; then
 		echo "install.sh: --build given but 'go' not found on PATH." >&2

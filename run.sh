@@ -4,15 +4,15 @@ set -e
 cd "$(dirname "$0")"
 
 # Go toolchain first, so the `go build` below is found. This repo was set up
-# with Go installed to ~/go-sdk/go; only prepend that if it exists, otherwise
+# with Go installed to ~/.local/share/go-sdk/go; only prepend that if it exists, otherwise
 # fall back to whatever `go` is already on PATH.
-if [ -x "$HOME/go-sdk/go/bin/go" ]; then
-	export PATH="$HOME/go-sdk/go/bin:$PATH"
+if [ -x "$HOME/.local/share/go-sdk/go/bin/go" ]; then
+	export PATH="$HOME/.local/share/go-sdk/go/bin:$PATH"
 fi
 
 # If Go still isn't available, try to install it automatically. This targets a
 # Kali VM (Debian-based) but works on any Linux: it drops a fresh toolchain into
-# ~/go-sdk/go, the same path the block above looks for, so re-runs are cheap.
+# ~/.local/share/go-sdk/go, the same path the block above looks for, so re-runs are cheap.
 install_go() {
 	local version="1.27.0"
 	local arch
@@ -32,7 +32,7 @@ install_go() {
 	local tmp
 	tmp="$(mktemp -d)"
 
-	echo "run.sh: 'go' not found — installing Go ${version} to ~/go-sdk/go ..." >&2
+	echo "run.sh: 'go' not found — installing Go ${version} to ~/.local/share/go-sdk/go ..." >&2
 
 	local fetch
 	if command -v curl >/dev/null 2>&1; then
@@ -51,22 +51,22 @@ install_go() {
 		return 1
 	fi
 
-	mkdir -p "$HOME/go-sdk"
-	rm -rf "$HOME/go-sdk/go"
-	if ! tar -C "$HOME/go-sdk" -xzf "$tmp/$tarball"; then
+	mkdir -p "$HOME/.local/share/go-sdk"
+	rm -rf "$HOME/.local/share/go-sdk/go"
+	if ! tar -C "$HOME/.local/share/go-sdk" -xzf "$tmp/$tarball"; then
 		echo "run.sh: failed to extract $tarball" >&2
 		rm -rf "$tmp"
 		return 1
 	fi
 
 	rm -rf "$tmp"
-	export PATH="$HOME/go-sdk/go/bin:$PATH"
+	export PATH="$HOME/.local/share/go-sdk/go/bin:$PATH"
 }
 
 if ! command -v go >/dev/null 2>&1; then
 	if ! install_go || ! command -v go >/dev/null 2>&1; then
 		echo "run.sh: 'go' not found on PATH and auto-install failed." >&2
-		echo "Install Go 1.27+ (or put it at ~/go-sdk/go) and try again." >&2
+		echo "Install Go 1.27+ (or put it at ~/.local/share/go-sdk/go) and try again." >&2
 		exit 1
 	fi
 fi
