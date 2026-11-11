@@ -1,6 +1,6 @@
-# Nocturn
+# PhantomDeck
 
-**Nocturn** is a command console for offensive-security work: a curated catalog of
+**PhantomDeck** is a command console for offensive-security work: a curated catalog of
 pentest and bug-bounty tools whose command lines you assemble by picking a tool,
 toggling its flags, and watching the command build live — then copy it into your
 proxy or run it in place. It runs two ways from one Go codebase:
