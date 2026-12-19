@@ -9,8 +9,7 @@ package main
 //
 // These are the standard offensive-security payloads (revshells.com /
 // PayloadsAllTheThings) you'd otherwise keep in a notes file — for authorized
-// pentests, CTFs, and lab boxes (HTB/THM). The engagement-scope guard that
-// covers the other modes applies here too when a command is Run.
+// pentests, CTFs, and lab boxes (HTB/THM).
 var revshellCatalog = []Tool{
 
 	// ── Listeners (attacker side) ────────────────────────────────────────────

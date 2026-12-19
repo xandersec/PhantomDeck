@@ -1,7 +1,7 @@
 package main
 
-// adCatalog is the built-in set of Active Directory tools, served by --web as
-// the "AD" mode alongside the web catalog. It mirrors the standalone
+// adCatalog is the built-in set of Active Directory tools, shown as the "AD"
+// tab alongside the other catalogs. It mirrors the standalone
 // active-directory TUI's catalog, ordered roughly along an AD attack workflow:
 // enumeration →
 // BloodHound collection → Kerberos attacks (user-enum, spraying, AS-REP &
@@ -295,7 +295,7 @@ var adCatalog = []Tool{
 		Desc: "Interactive WinRM shell (needs Remote Management Users)",
 		Flags: []Flag{
 			{Flag: "-i", Name: "IP", Kind: KindString, Required: true,
-				Placeholder: "10.10.10.1", Desc: "Target host (ctrl+n fills from scope)"},
+				Placeholder: "10.10.10.1", Desc: "Target host"},
 			{Flag: "-u", Name: "Username", Kind: KindString, Required: true, Placeholder: "administrator", Desc: "User"},
 			{Flag: "-p", Name: "Password", Kind: KindString, Placeholder: "Passw0rd!", Desc: "Password (or use -H)"},
 			{Flag: "-H", Name: "NTLM hash", Kind: KindString, Placeholder: "NTHASH", Desc: "Pass-the-hash"},
@@ -321,7 +321,7 @@ var adCatalog = []Tool{
 		Name: "ntlmrelayx", Binary: "ntlmrelayx.py", Category: "coercion/relay",
 		Desc: "Relay captured NTLM auth to other hosts",
 		Flags: []Flag{
-			{Flag: "-t", Name: "Target", Kind: KindString, Placeholder: "smb://10.10.10.2", Desc: "Single relay target (ctrl+n fills from scope)"},
+			{Flag: "-t", Name: "Target", Kind: KindString, Placeholder: "smb://10.10.10.2", Desc: "Single relay target"},
 			{Flag: "-tf", Name: "Target file", Kind: KindString, Placeholder: "targets.txt", Desc: "File of relay targets"},
 			{Flag: "-smb2support", Name: "SMB2 support", Kind: KindBool, Enabled: true, Desc: "Support SMB2 clients"},
 			{Flag: "-i", Name: "Interactive", Kind: KindBool, Desc: "Open an interactive SMB client on success"},

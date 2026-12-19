@@ -1,193 +1,46 @@
 # PhantomDeck
 
-**PhantomDeck** is a command console for offensive-security work: a curated catalog of
+**PhantomDeck** is a terminal command console for offensive-security work: a curated catalog of
 pentest and bug-bounty tools whose command lines you assemble by picking a tool,
-toggling its flags, and watching the command build live — then copy it into your
-proxy or run it in place. It runs two ways from one Go codebase:
+toggling its flags, and watching the command build live. Then copy it into your
+proxy or run it in place.
 
-- a **terminal UI** (TUI) built with [Bubble Tea](https://github.com/charmbracelet/bubbletea), and
-- a **browser app** (`--web`) with split-screen live terminals and an
-  engagement map, behind a local account gate.
-
-Every command is scoped to a target you define, and **nothing executes unless
-you ask it to** — `ctrl+r` in the TUI, the **Run** button in the browser.
+**Nothing executes unless you ask it to** — `ctrl+r` in the TUI.
 
 ## The TUI
 
-The screen is split into three bordered panels:
+The screen is split into two panels:
 
-- **Project picker** (top-left, 1/3 height) — define the target you're hunting:
-  its in-scope URLs/hosts and the things to keep out of scope.
-- **Tool picker / configurator** (bottom-left, 2/3 height) — pick a tool and
-  toggle its flags while the command builds live.
-- **Output** (right half) — streams the command's output when you run it.
+- **Tool picker / configurator** (left) — a tab bar of catalogs over the tool list.
+  Pick a tool and toggle its flags while the command builds live.
+- **Output** (right) — streams the command's output when you run it.
 
-Select a project first; its in-scope targets then auto-fill the tool's URL/host
-flag (and the out-of-scope list blocks any command that would touch it).
-**Nothing is executed unless you explicitly press `ctrl+r`.**
+On the tool list, `tab` / `shift+tab` switch between catalogs. Nothing is executed
+unless you explicitly press `ctrl+r`.
 
+## The catalogs
 
-
-## Browser view
-
-The same catalog can be driven from a browser tab instead of the terminal —
-handy for keeping the builder open beside your proxy:
-
-```bash
-./run.sh --web              # serves http://localhost:7702/ and opens a tab
-./run.sh --web --no-open    # just serve
-./run.sh --web --port 9000  # pick another port
-```
-
-Pick a tool on the left; on the right choose an active project, fill its flags,
-and watch the command assemble live. **Copy** puts it on your clipboard, and
-**Run** (`ctrl+enter`) executes it on the machine serving the page, streaming
-stdout/stderr into the output console just like `ctrl+r` in the TUI. Each tool
-has its own link (e.g. `http://localhost:7702/#web/subfinder`).
-
-### Accounts (web view)
-
-The browser view sits behind a **local account gate** (`auth.go`): a sign-in /
-registration page, an opaque `HttpOnly` session cookie (7-day TTL), and a
-profile menu to sign out. Passwords are never stored in the clear — they're
-salted and stretched with PBKDF2-HMAC-SHA256 using only the standard library.
-
-This is a convenience lock for the localhost UI, **not** a hardened
-multi-tenant auth system — the server already binds to `127.0.0.1` and rejects
-cross-origin requests. The gate keeps the console (which can run commands on the
-host) from being opened by anyone who merely reaches the port.
-
-### The catalogs
-
-The browser view bundles several catalogs and a toggle in the top-left to switch
-between them:
-
-- **setup** — engagement-setup helpers (/etc/hosts, a fully-knobbed nmap).
-- **Footprinting** — per-service enumeration one-liners (DNS, FTP, SMB/RPC, NFS,
+- **Recon** — `/etc/hosts` helpers (add-hosts, show-hosts), a fully-knobbed nmap, and per-service enumeration one-liners (DNS, FTP, SMB/RPC, NFS,
   SMTP, IMAP/POP3, SNMP, SSH, MySQL, MSSQL, Oracle TNS, IPMI, RDP, WinRM, WMI,
-  R-Services, RSYNC) plus crt.sh/Shodan OSINT, built from the HTBNotes vault's
-  Service Enumeration notes (`footprinting_catalog.go`).
-- **web** — the bug-bounty / web-recon tools and payloads documented below.
-- **AD** — the Active Directory tooling from the sibling `active-directory` app
-  (netexec, BloodHound, Kerberos attacks, impacket, ACL/delegation/shadow-cred
-  privilege escalation, Certipy, coercion/relay, …).
-- **Linux** / **Reverse Shells** — local-privesc enumeration and the reverse-shell
-  payload builder.
+  R-Services, RSYNC) plus crt.sh/Shodan OSINT (`footprinting_catalog.go`).
+- **Web** — the bug-bounty / web-recon tools and payloads documented below.
+- **AD** — the Active Directory tooling (netexec, BloodHound, Kerberos attacks,
+  impacket, ACL/delegation/shadow-cred privilege escalation, Certipy, coercion/relay, …).
+  The standalone `active-directory` TUI keeps its own copy; this one is a baked-in
+  copy (`ad_catalog.go`), so re-copy that file if the AD catalog changes.
+- **Linux** — local-privesc enumeration (`linux_catalog.go`).
+- **Reverse Shells** — the reverse-shell payload builder (`revshell_catalog.go`).
 - **File Transfers** — move files on/off a box: attacker HTTP/upload/SMB/WebDAV
   servers, Linux & Windows download cradles (wget/curl, WebClient, certutil,
-  bitsadmin), uploads, netcat, and base64/openssl encoding, built from the
-  vault's File Transfers notes (`filetransfer_catalog.go`).
+  bitsadmin), uploads, netcat, and base64/openssl encoding (`filetransfer_catalog.go`).
 
-Click a catalog to switch; each remembers its own selected tool, filter, and
-active project, and the URL carries the mode (`#ad/netexec`) so links and
-reloads land in the right place. The AD catalog itself still lives in the
-standalone `active-directory` TUI — here it's served read-only from a baked-in
-copy (`ad_catalog.go`), so re-copy that file if the AD catalog changes.
+Things to know:
 
-Projects are **shared** across modes: the list lives in one file
-(`…/pentest-suite/projects.json`) that both the TUI and every browser mode read
-and write, so a project created anywhere shows up everywhere. (Older per-mode
-lists — `web`, `active-directory`, `linux`, `setup` — are picked up and merged
-automatically.)
+- **It runs real commands on this machine.** Only run the tools against systems
+  you are authorized to test.
+- The catalogs are built into the binary, so rebuild after editing `catalog.go`
+  or any other catalog file (`run.sh` always rebuilds).
 
-A few things to know:
-
-- **It runs real commands on this machine.** The server binds to `127.0.0.1`
-  only and rejects cross-origin requests, but anything that can reach the port
-  (and clears the account gate) can run the catalog's tools. Only run it on a
-  machine you control.
-- **Scope still applies.** The active project's out-of-scope list is enforced
-  server-side before anything runs — the same block as `ctrl+r`, per mode.
-- **Projects are editable here too.** Use **＋ New** to create a project,
-  **✎ Scope** to add/remove its in- and out-of-scope entries, and **🗑 Delete**
-  to remove it. Changes write straight to the shared `projects.json`; the
-  **↻** button reloads it if you've also been editing in a TUI.
-- The page is `webui/index.html`, embedded in the binary with the catalogs
-  baked in at build time, so rebuild after editing `catalog.go` / `ad_catalog.go`
-  (`run.sh` always rebuilds).
-
-| Key (browser)        | Action                                   |
-| -------------------- | ---------------------------------------- |
-| `/`                  | filter the tool list                     |
-| `j`/`k`, `↑`/`↓`     | move through the list                    |
-| `g` / `G`            | first / last tool                        |
-| `y`                  | copy the assembled command               |
-| `ctrl+enter`         | run (or stop) the command                |
-| `esc`                | clear the filter                         |
-
-### Interactive terminal (split screen)
-
-The command builder's **Run** is one-shot: it assembles a catalog command and
-streams its output back, with no way to type into the running process. For
-anything that wants a real shell — responding to a prompt, chaining ad-hoc
-commands, poking at a target interactively — there's a full terminal.
-
-Click **⌗ Terminal** in the top-right to open the terminal workspace (it takes
-over the catalog view; click it again, or **✕ Close**, to go back). Each pane is
-an independent shell running on the machine serving the page, over a WebSocket
-to `/api/terminal`, backed by a real pseudo-terminal — so interactive programs,
-colours, and line editing all work.
-
-**Split screen** lets you watch several at once:
-
-- **＋ Split** (or `ctrl+shift+t`) opens another shell pane.
-- **Columns 1–4** sets how the panes tile, so you can line up two or three
-  side by side and compare their output live.
-- **A− / A+** change the text size; **✕** on a pane closes that shell.
-- Click a pane to focus it; what you type goes to that pane's shell. Paste works
-  too. Closing a pane (or the workspace) ends its shell.
-
-A few things to know:
-
-- **These are unrestricted shells**, not catalog commands — the project
-  out-of-scope block does **not** apply to what you type here (it can't know your
-  intent the way it can with an assembled command). Same trust model as the rest
-  of the app: localhost-only, same-origin-checked, account-gated, your machine.
-- The terminal is **Linux-only** (it needs a PTY; see `run.sh`). On other
-  platforms the pane opens and says so rather than failing silently.
-- The emulator is a compact, built-in one (no `xterm.js`, so it works offline).
-  It handles colours, carriage-return progress bars, cursor moves, and the
-  alternate-screen buffer; heavy full-screen TUIs (e.g. `vim`, `htop`) mostly
-  work but aren't pixel-perfect.
-
-### Application Map (Obsidian-style canvas)
-
-
-The **Application Map** tab (top-left toggle, alongside web / AD / Linux / …)
-draws a per-project, Obsidian-style canvas of the whole engagement and **builds
-itself from command output across every catalog**. Whenever you Run a tool, its
-output is parsed and the important parts are added as linked nodes:
-
-- **recon / probe** — `subfinder`, `amass`, `dnsx` FQDNs become **host /
-  subdomain** nodes; `naabu` `host:port` and `nmap` `PORT open SERVICE` lines
-  become **port** nodes; `nmap` `Nmap scan report for …` adds the host
-- **crawl / content discovery** — URLs from `httpx`, `katana`, `gau`,
-  `waybackurls` become **host → endpoint → param** nodes; `gobuster` / `ffuf` /
-  dirsearch path+status lines become **endpoint** nodes on the target host;
-  `arjun` discovered parameters become **param** nodes
-- **tech** — `httpx -tech-detect` / Wappalyzer `[nginx, PHP, WordPress]`
-  brackets become **tech** nodes on the host
-- **AD** — netexec/crackmapexec protocol lines become **host** + **domain**
-  nodes, with **user**, **cred** (valid logons / `Pwn3d!`) and **share**
-  (READ/WRITE) nodes from enumeration
-- **findings / attack vectors** — nuclei severities (`[high]`/`[critical]`),
-  `sqlmap` vulnerable parameters, `dalfox`/`[POC]` lines, `nikto` vuln notes and
-  nmap `VULNERABLE` become **finding** nodes linked to the host/param they hit
-
-Output is run through an ANSI-colour strip first, so colourised tools (`ffuf`,
-`gobuster`, `nuclei`, …) map correctly, and path-only output is attached to the
-target pulled from the command's `-u`/`-h`/URL so nothing floats free.
-
-Everything is laid out automatically but **fully draggable**; drag the
-background to pan and scroll to zoom. **⤢ Fit** reframes the graph, **＋ Node**
-drops a free note (double-click to rename, hover + **✕** to delete).
-
-It is **specific to a project** — pick one in the tab's own dropdown; each
-project stores its own map (in the browser, via `localStorage`), so one map
-accumulates everything you find on that engagement regardless of which catalog
-you ran the tool from. A seeded **★ Example map** (a small AD + web + nmap
-engagement) shows what a populated map looks like; **🗑 Delete map** removes the
-selected map (the example included), and **★ Example** reloads/resets it.
 
 ## Tools included
 
@@ -320,65 +173,38 @@ Go 1.27+ is required. This repo was set up with Go installed to `~/.local/share/
 so either run `source ~/.bashrc` (adds it to PATH) or let `run.sh` find it:
 
 ```bash
-cd ~/Desktop/web
+cd ~/Projects/PhantomDeck
 go build -o web .     # pure-Go build; CGO is off (see run.sh)
 ./web                 # launch the TUI
 ```
 
-Or just `./run.sh` (TUI) / `./run.sh --web` (browser) — it always rebuilds, puts
-your Go-installed tools on PATH, and launches.
+Or just `./run.sh` — it always rebuilds, puts your Go-installed tools on PATH, and launches.
 
 To install it system-wide (binary at `/opt/pentest-tui`, launcher `web` on every
 user's PATH), run `sudo ./install.sh` from inside the app directory
 (`--build` to rebuild from source first).
 
-## Projects & scope
-
-A project is a hunting target: a name, a list of **in-scope** URLs/hosts, and a
-list of **out-of-scope** entries. Projects persist between runs in a single
-shared file, `…/pentest-suite/projects.json` under your OS config dir (e.g.
-`~/.config/pentest-suite/projects.json` on Linux), read and written by both the
-TUI and every browser mode.
-
-- Press `ctrl+p` from anywhere to jump to the project panel.
-- `n` creates a project, `s` edits its scope, `enter` makes it the active one.
-- When a project is active, choosing a tool pre-fills its URL/host flag with the
-  first in-scope target; `ctrl+n` in the configurator cycles through the rest.
-- `ctrl+r` **refuses** to run any command that contains an out-of-scope entry.
-
 ## Keys
 
-### Project picker (top-left)
-| Key | Action |
-|-----|--------|
-| `↑/↓` | move between projects |
-| `enter` | select the active project (scope in effect) |
-| `n` | new project (type a name, `enter` to save) |
-| `s` | edit scope → `ctrl+t` toggles in/out, `enter` adds, `↑/↓`+`ctrl+x` deletes, `esc` done |
-| `d` | delete the highlighted project |
-| `tab` | switch focus down to the tool picker |
-
-### Tool list (bottom-left)
+### Tool list
 | Key | Action |
 |-----|--------|
 | `↑/↓` | move |
+| `tab` / `shift+tab` | next / previous catalog |
 | `/` | filter |
 | `enter` | configure selected tool |
-| `ctrl+p` | jump to the project panel |
 | `q` / `ctrl+c` | quit |
 
-### Flag configurator (bottom-left)
+### Flag configurator
 | Key | Action |
 |-----|--------|
 | `↑/↓` or `tab` | move between flags |
 | `space` | toggle a boolean flag |
 | `←/→` | cycle a choice flag |
 | *(type)* | edit the selected text/number flag |
-| `ctrl+n` | fill the selected flag with the next in-scope target |
 | `ctrl+y` | copy the command to the clipboard |
 | `ctrl+o` | print the command and quit |
 | `ctrl+r` | **run** the command — output streams into the right panel |
-| `ctrl+p` | jump to the project panel |
 | `ctrl+c` | cancel a running command (or quit when idle) |
 | `pgup/pgdn`, `home/end`, mouse wheel | scroll the output panel |
 | `esc` | back to the tool list |
@@ -404,30 +230,19 @@ command.
 |------|---------|
 | `tool.go` | `Tool`/`Flag` types + command assembly and shell quoting |
 | `catalog.go` | the built-in web tool definitions |
-| `ad_catalog.go` | the Active Directory catalog (baked-in copy of the `active-directory` app's), served as the browser's **AD** mode |
-| `footprinting_catalog.go` | per-service enumeration one-liners (**Footprinting** mode) |
-| `filetransfer_catalog.go` | file-transfer servers, cradles, and encoders (**File Transfers** mode) |
-| `linux_catalog.go` | Linux local-privesc enumeration (**Linux** mode) |
-| `revshell_catalog.go` | the reverse-shell payload builder (**Reverse Shells** mode) |
-| `setup_catalog.go` | engagement-setup helpers (**setup** mode) |
-| `payloads.go` | the detection-probe payload library (appended into the catalog) |
-| `model.go` | Bubble Tea model, update loop, and three-panel rendering |
-| `project.go` | project/scope picker: state, persistence, and scope wiring |
+| `ad_catalog.go` | the Active Directory catalog (baked-in copy of the `active-directory` app's) |
+| `footprinting_catalog.go` | `/etc/hosts` and nmap helpers plus per-service enumeration one-liners (**Recon**) |
+| `filetransfer_catalog.go` | file-transfer servers, cradles, and encoders (**File Transfers**) |
+| `linux_catalog.go` | Linux local-privesc enumeration (**Linux**) |
+| `revshell_catalog.go` | the reverse-shell payload builder (**Reverse Shells**) |
+| `payloads.go` | the detection-probe payload library (appended into the web catalog) |
+| `model.go` | Bubble Tea model, catalog tabs, update loop, and panel rendering |
 | `run.go` | streams a running command's output into the right panel |
 | `wordlists.go` | resolves the bundled SecLists paths |
-| `web.go` | `--web` server: serves the catalog, runs commands, manages projects, enforces scope |
-| `auth.go` | the web view's local account gate (registration, login, sessions) |
-| `terminal.go` / `ws.go` / `pty_linux.go` / `pty_other.go` | the split-screen browser terminals and their PTY backing |
-| `license.go` | licensing / entitlement checks |
-| `webui/index.html` | the browser view (embedded in the binary) |
-| `webui/login.html` / `webui/register.html` | the account-gate pages |
-| `main.go` | entrypoint; `--web` flag; prints the last assembled command on quit |
+| `main.go` | entrypoint; prints the last assembled command on quit |
 
 ## Safety
 
-Nocturn builds commands and, only when you explicitly run them (`ctrl+r` in the
-TUI, **Run** in the browser), executes them on the machine serving the app. The
-browser view is localhost-only, same-origin-checked, and behind an account gate;
-the scope block refuses any assembled command that would touch an out-of-scope
-target. Run it, and the tools it drives, only against systems you are authorized
-to test.
+PhantomDeck builds commands and, only when you explicitly run them (`ctrl+r`),
+executes them on this machine. Run it, and the tools it drives, only against
+systems you are authorized to test.

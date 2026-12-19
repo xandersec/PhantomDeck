@@ -11,7 +11,7 @@ package main
 // Values you fill in — URLs, file paths, ports, your attacker IP — are
 // {PLACEHOLDER} tokens woven into each template in place (see Tool.Command /
 // isPlaceholder). Standard techniques for authorized pentests, CTFs, and lab
-// boxes; the engagement-scope guard applies when a command is Run.
+// boxes.
 var fileTransferCatalog = []Tool{
 
 	// ── Attacker: serve files ────────────────────────────────────────────────

@@ -1,8 +1,7 @@
 package main
 
 // linuxCatalog is the built-in set of Linux local privilege-escalation
-// commands, served by --web as the "Linux" mode alongside the web and AD
-// catalogs. Like the payload catalog it is a cheat sheet, not an exploit
+// commands, shown as the "Linux" tab alongside the other catalogs. Like the payload catalog it is a cheat sheet, not an exploit
 // launcher: each entry's "command" is the bare line you paste into a shell on
 // a box you already have a foothold on, with {TOKEN} placeholders you fill in
 // (a SUID binary name, your listener host/port, a writable path).
@@ -13,8 +12,7 @@ package main
 //   → stabilise the shell you land.
 //
 // Use only on systems you are authorised to test (your own labs, CTF/HTB
-// targets, or an engagement with a signed scope). The same out-of-scope gate
-// that guards the web and AD modes applies to anything run from here.
+// targets, or an engagement with a signed scope).
 
 // linux-specific placeholders woven into the templates below.
 var (

@@ -1,15 +1,12 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"strings"
 
 	"github.com/atotto/clipboard"
-	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/list"
 	"github.com/charmbracelet/bubbles/textinput"
-	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 )
@@ -21,36 +18,17 @@ const (
 	screenConfig
 )
 
-// focusArea is which of the two stacked left-side panels has the keyboard.
-type focusArea int
-
-const (
-	focusProject focusArea = iota // top 1/3: project / scope picker
-	focusTool                     // bottom 2/3: tool list + configurator
-)
-
-// projMode is the sub-state of the project panel.
-type projMode int
-
-const (
-	projList  projMode = iota // navigating the project list
-	projName                  // typing a new project's name
-	projScope                 // editing a project's in/out-of-scope entries
-)
-
 var (
-	accent = lipgloss.Color("37")  // teal
-	dim    = lipgloss.Color("244") // grey
-	good   = lipgloss.Color("42")  // green
-	warn   = lipgloss.Color("214") // amber
+	// Ghostty "Sweet" theme palette.
+	accent = lipgloss.Color("#7CB7FF") // blue
+	purple = lipgloss.Color("#C74DED") // purple
+	dim    = lipgloss.Color("244")     // grey
+	good   = lipgloss.Color("#71F79F") // green
+	warn   = lipgloss.Color("#F9DC5C") // yellow
 	bg     = lipgloss.Color("236")
-	purple = lipgloss.Color("30") // panel borders (teal)
+	dark   = lipgloss.Color("#282C34") // Sweet background, text on purple highlights
 
-	mainBorderStyle = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(purple)
-	outBorderStyle  = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(purple)
-	outTitleStyle   = lipgloss.NewStyle().Bold(true).Foreground(purple)
-	// A focused panel keeps the purple border; a blurred one dims to grey.
-	panelBlurStyle = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(dim)
+	tabSelStyle = lipgloss.NewStyle().Bold(true).Foreground(dark).Background(purple)
 
 	titleStyle   = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("15")).Padding(0, 1)
 	flagSelStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("15")).Background(bg)
@@ -60,15 +38,36 @@ var (
 	offStyle     = lipgloss.NewStyle().Foreground(dim)
 	reqStyle     = lipgloss.NewStyle().Foreground(warn)
 	cmdBoxStyle  = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(accent).Padding(0, 1)
-	cmdTextStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("228"))
+	cmdTextStyle = lipgloss.NewStyle().Foreground(warn)
 	helpStyle    = lipgloss.NewStyle().Foreground(dim)
 	statusStyle  = lipgloss.NewStyle().Foreground(good).Bold(true)
 )
 
+// catalogMode is one tool catalog shown as a tab on the list screen.
+type catalogMode struct {
+	label string
+	tools func() []Tool
+}
+
+// catalogModes returns the tool catalogs in tab order. It is a function (not a
+// package var) so the web catalog is read after payloads.go's init() has
+// appended to it.
+func catalogModes() []catalogMode {
+	return []catalogMode{
+		{label: "Recon", tools: func() []Tool { return footprintingCatalog }},
+		{label: "Web", tools: func() []Tool { return catalog }},
+		{label: "AD", tools: func() []Tool { return adCatalog }},
+		{label: "Linux", tools: func() []Tool { return linuxCatalog }},
+		{label: "Reverse Shells", tools: func() []Tool { return revshellCatalog }},
+		{label: "File Transfers", tools: func() []Tool { return fileTransferCatalog }},
+	}
+}
+
 type model struct {
 	screen screen
 
-	list list.Model
+	list    list.Model
+	modeIdx int // index into catalogModes() for the tab shown on the list screen
 
 	tool   Tool // working copy being configured
 	cursor int  // index into tool.Flags
@@ -77,81 +76,52 @@ type model struct {
 
 	width, height int
 	// panel geometry, recomputed on every resize.
-	leftW, rightW, panelH  int
-	projPanelH, toolPanelH int
-	innerLeftW             int
-
-	// left-top panel: project / scope picker.
-	focus       focusArea
-	projMode    projMode
-	projects    []Project
-	projCursor  int             // highlighted project in the list
-	activeProj  int             // selected project in effect, -1 if none
-	pinput      textinput.Model // project name / scope entry editor
-	scopeBucket int             // 0 = in-scope, 1 = out-of-scope (while editing)
-	scopeCursor int             // highlighted entry within the current bucket
-	scopeFill   int             // rotating index for "fill field from scope"
-
-	// right panel: live command output.
-	vp      viewport.Model
-	out     []string           // accumulated output lines
-	outCh   chan outMsg        // streamed lines from the running command
-	running bool               // a command is currently executing
-	cancel  context.CancelFunc // cancels the running command
+	panelH     int
+	innerLeftW int
 
 	// finalCmd is printed to stdout when the program quits.
 	finalCmd string
 }
 
 func newModel() model {
-	items := make([]list.Item, len(catalog))
-	for i, t := range catalog {
-		items[i] = t
-	}
-
 	d := list.NewDefaultDelegate()
 	d.Styles.SelectedTitle = d.Styles.SelectedTitle.Foreground(accent).BorderForeground(accent)
 	d.Styles.SelectedDesc = d.Styles.SelectedDesc.Foreground(lipgloss.Color("250")).BorderForeground(accent)
 
-	l := list.New(items, d, 0, 0)
-	l.Title = "Web — pick a tool"
+	l := list.New(nil, d, 0, 0)
 	l.Styles.Title = titleStyle
 	l.SetShowStatusBar(false)
 	l.SetFilteringEnabled(true)
-	// Advertise the way back up to the project panel in the list's help line.
-	l.AdditionalShortHelpKeys = func() []key.Binding {
-		return []key.Binding{
-			key.NewBinding(key.WithKeys("shift+tab"), key.WithHelp("shift+tab", "projects")),
-		}
-	}
 
 	ti := textinput.New()
 	ti.Prompt = "› "
 	ti.CharLimit = 512
 
-	pi := textinput.New()
-	pi.Prompt = "› "
-	pi.CharLimit = 512
-
-	vp := viewport.New(0, 0)
-	vp.SetContent(helpStyle.Render("run a command with ctrl+r to see its output here"))
-
-	projects := loadProjects()
-	active := -1
-	if len(projects) > 0 {
-		active = 0
+	m := model{
+		screen: screenList,
+		list:   l,
+		input:  ti,
 	}
+	m.setMode(0)
+	return m
+}
 
-	return model{
-		screen:     screenList,
-		list:       l,
-		input:      ti,
-		pinput:     pi,
-		vp:         vp,
-		projects:   projects,
-		activeProj: active,
-		focus:      focusProject,
+// setMode shows catalog tab i (wrapping around), replacing the list's items.
+func (m *model) setMode(i int) {
+	modes := catalogModes()
+	n := len(modes)
+	m.modeIdx = ((i % n) + n) % n
+	mode := modes[m.modeIdx]
+
+	tools := mode.tools()
+	items := make([]list.Item, len(tools))
+	for j, t := range tools {
+		items[j] = t
 	}
+	m.list.SetItems(items)
+	m.list.Title = mode.label + " — pick a tool"
+	m.list.ResetFilter()
+	m.list.Select(0)
 }
 
 func (m model) Init() tea.Cmd { return nil }
@@ -160,38 +130,14 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
-		// Left/right split 50/50; the left half is stacked 1/3 project over
-		// 2/3 tool, with the output panel filling the right half.
-		m.leftW = msg.Width / 2
-		m.rightW = msg.Width - m.leftW
-		m.panelH = msg.Height
-		m.projPanelH = maxInt(5, msg.Height/3)
-		m.toolPanelH = maxInt(5, msg.Height-m.projPanelH)
+		m.panelH = msg.Height - headerH
 
-		m.innerLeftW = maxInt(10, m.leftW-2) // minus the panel border
-		toolInnerH := maxInt(3, m.toolPanelH-2)
+		m.innerLeftW = maxInt(10, msg.Width-2) // minus the panel border
+		toolInnerH := maxInt(3, m.panelH-2-lipgloss.Height(m.tabBar()))
 		m.list.SetSize(m.innerLeftW, toolInnerH)
 		m.input.Width = maxInt(8, m.innerLeftW-28)
-		m.pinput.Width = maxInt(8, m.innerLeftW-12)
-
-		m.vp.Width = maxInt(10, m.rightW-2)
-		m.vp.Height = maxInt(2, (m.panelH-2)-1) // minus the panel's title line
 		return m, nil
-	case outMsg:
-		return m.handleOut(msg)
-	case tea.MouseMsg:
-		var cmd tea.Cmd
-		m.vp, cmd = m.vp.Update(msg)
-		return m, cmd
 	case tea.KeyMsg:
-		// ctrl+p jumps to the project panel from anywhere (except mid-edit).
-		if msg.String() == "ctrl+p" && m.projMode == projList {
-			m.focus = focusProject
-			return m, nil
-		}
-		if m.focus == focusProject {
-			return m.updateProject(msg)
-		}
 		if m.screen == screenList {
 			return m.updateList(msg)
 		}
@@ -216,33 +162,18 @@ func (m model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	switch msg.String() {
 	case "ctrl+c", "q":
-		if msg.String() == "ctrl+c" && m.running && m.cancel != nil {
-			m.cancel()
-			return m, nil
-		}
 		return m, tea.Quit
-	case "shift+tab":
-		// Mirror the project panel's "tab tools": step back up to projects.
-		m.focus = focusProject
+	case "tab":
+		m.setMode(m.modeIdx + 1)
 		return m, nil
-	case "esc":
-		// esc also backs out to the project panel. While a filter is applied
-		// (not actively typing — that's handled above), let the list clear it
-		// instead by falling through to list.Update below.
-		if m.list.FilterState() == list.Unfiltered {
-			m.focus = focusProject
-			return m, nil
-		}
-	case "pgup", "pgdown", "home", "end":
-		var cmd tea.Cmd
-		m.vp, cmd = m.vp.Update(msg)
-		return m, cmd
+	case "shift+tab":
+		m.setMode(m.modeIdx - 1)
+		return m, nil
 	case "enter":
 		if sel, ok := m.list.SelectedItem().(Tool); ok {
 			m.tool = sel.clone()
 			m.cursor = 0
 			m.status = ""
-			m.prefillTarget() // seed the URL/host flag from the project scope
 			m.syncInput()
 			m.screen = screenConfig
 		}
@@ -255,7 +186,7 @@ func (m model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 func (m model) updateConfig(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	// Some tools (e.g. the bare GTFOBins shell spawns) carry no flags: there is
-	// nothing to configure, just a command to copy or run.
+	// nothing to configure, just a command to copy or print.
 	if len(m.tool.Flags) == 0 {
 		return m.updateConfigNoFlags(msg)
 	}
@@ -268,35 +199,7 @@ func (m model) updateConfig(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.status = ""
 		return m, nil
 	case "ctrl+c":
-		if m.running && m.cancel != nil {
-			m.cancel()
-			m.status = "canceling…"
-			return m, nil
-		}
 		return m, tea.Quit
-	case "pgup", "pgdown", "home", "end":
-		// Scroll the output panel without disturbing flag navigation.
-		var cmd tea.Cmd
-		m.vp, cmd = m.vp.Update(msg)
-		return m, cmd
-	case "ctrl+n":
-		// Fill the selected text flag with the next in-scope target.
-		if isText {
-			if t := m.nextScopeTarget(); t != "" {
-				cur.Value = t
-				m.input.SetValue(t)
-				m.input.CursorEnd()
-				m.status = "filled from scope: " + t
-			} else {
-				m.status = "no in-scope targets — set them in the project panel (ctrl+p)"
-			}
-		}
-		return m, nil
-	case "shift+tab":
-		// Step back up to the project panel, preserving the edited value.
-		m.commitInput()
-		m.focus = focusProject
-		return m, nil
 	case "up":
 		m.commitInput()
 		m.move(-1)
@@ -323,36 +226,12 @@ func (m model) updateConfig(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	case "ctrl+y":
 		m.commitInput()
-		cmd := m.tool.Command()
-		m.finalCmd = cmd
-		if err := clipboard.WriteAll(cmd); err != nil {
-			m.status = "clipboard unavailable — command printed on exit (ctrl+o)"
-		} else {
-			m.status = "copied to clipboard ✓"
-		}
+		m.copyCommand()
 		return m, nil
 	case "ctrl+o":
 		m.commitInput()
 		m.finalCmd = m.tool.Command()
 		return m, tea.Quit
-	case "ctrl+r":
-		m.commitInput()
-		if miss := m.tool.MissingRequired(); len(miss) > 0 {
-			m.status = "missing required: " + strings.Join(miss, ", ")
-			return m, nil
-		}
-		if m.running {
-			m.status = "a command is already running (ctrl+c to cancel)"
-			return m, nil
-		}
-		cmd := m.tool.Command()
-		if hit := m.outOfScopeHit(cmd); hit != "" {
-			m.status = "blocked — command targets out-of-scope: " + hit
-			return m, nil
-		}
-		m.finalCmd = cmd
-		m.status = "running — output on the right (ctrl+c cancels)"
-		return m, m.startRun(cmd)
 	}
 
 	// Remaining keys feed the text editor for value flags.
@@ -370,51 +249,32 @@ func (m model) updateConfig(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 // nothing to navigate or edit, so only the command-level actions apply.
 func (m model) updateConfigNoFlags(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
-	case "shift+tab":
-		m.focus = focusProject
-		return m, nil
 	case "esc":
 		m.screen = screenList
 		m.status = ""
 		return m, nil
 	case "ctrl+c":
-		if m.running && m.cancel != nil {
-			m.cancel()
-			m.status = "canceling…"
-			return m, nil
-		}
 		return m, tea.Quit
-	case "pgup", "pgdown", "home", "end":
-		var cmd tea.Cmd
-		m.vp, cmd = m.vp.Update(msg)
-		return m, cmd
 	case "ctrl+y":
-		cmd := m.tool.Command()
-		m.finalCmd = cmd
-		if err := clipboard.WriteAll(cmd); err != nil {
-			m.status = "clipboard unavailable — command printed on exit (ctrl+o)"
-		} else {
-			m.status = "copied to clipboard ✓"
-		}
+		m.copyCommand()
 		return m, nil
 	case "ctrl+o":
 		m.finalCmd = m.tool.Command()
 		return m, tea.Quit
-	case "ctrl+r":
-		if m.running {
-			m.status = "a command is already running (ctrl+c to cancel)"
-			return m, nil
-		}
-		cmd := m.tool.Command()
-		if hit := m.outOfScopeHit(cmd); hit != "" {
-			m.status = "blocked — command targets out-of-scope: " + hit
-			return m, nil
-		}
-		m.finalCmd = cmd
-		m.status = "running — output on the right (ctrl+c cancels)"
-		return m, m.startRun(cmd)
 	}
 	return m, nil
+}
+
+// copyCommand puts the assembled command on the clipboard and remembers it so
+// it is printed when the program quits.
+func (m *model) copyCommand() {
+	cmd := m.tool.Command()
+	m.finalCmd = cmd
+	if err := clipboard.WriteAll(cmd); err != nil {
+		m.status = "clipboard unavailable — command printed on exit (ctrl+o)"
+	} else {
+		m.status = "copied to clipboard ✓"
+	}
 }
 
 func (m *model) move(delta int) {
@@ -468,91 +328,41 @@ func (m *model) cycleChoice(f *Flag, delta int) {
 	m.status = ""
 }
 
-// refreshOut rewrites the output viewport from the accumulated lines and pins
-// the view to the newest output.
-func (m *model) refreshOut() {
-	m.vp.SetContent(strings.Join(m.out, "\n"))
-	m.vp.GotoBottom()
-}
-
-// handleOut folds a streamed output line (or the final exit notice) into the
-// right panel and, unless the command has finished, keeps listening.
-func (m model) handleOut(msg outMsg) (tea.Model, tea.Cmd) {
-	if msg.final {
-		m.running = false
-		status := "— done · exit 0 —"
-		if msg.err != nil {
-			status = "— " + msg.err.Error() + " —"
-		}
-		m.out = append(m.out, "", statusStyle.Render(status))
-		m.refreshOut()
-		if m.status == "running — output on the right (ctrl+c cancels)" || m.status == "canceling…" {
-			m.status = ""
-		}
-		return m, nil
-	}
-	// Bound memory on very chatty tools.
-	if len(m.out) > 6000 {
-		m.out = append(m.out[:1], m.out[len(m.out)-5000:]...)
-	}
-	m.out = append(m.out, msg.line)
-	m.refreshOut()
-	return m, waitForOut(m.outCh)
-}
-
 func (m model) View() string {
 	if m.width == 0 {
 		return "initializing…"
 	}
-	left := lipgloss.JoinVertical(lipgloss.Left, m.projectPanel(), m.toolPanel())
-	return lipgloss.JoinHorizontal(lipgloss.Top, left, m.rightPanel())
+	return lipgloss.JoinVertical(lipgloss.Left, m.header(), m.toolPanel())
 }
 
-// panelBorder returns the purple (focused) or dim (blurred) border style.
-func panelBorder(active bool) lipgloss.Style {
-	if active {
-		return mainBorderStyle
+// tabBar lists every catalog with the active one highlighted.
+func (m model) tabBar() string {
+	var parts []string
+	for i, mode := range catalogModes() {
+		if i == m.modeIdx {
+			parts = append(parts, tabSelStyle.Render(" "+mode.label+" "))
+		} else {
+			parts = append(parts, descStyle.Render(" "+mode.label+" "))
+		}
 	}
-	return panelBlurStyle
+	tabs := lipgloss.NewStyle().Width(m.innerLeftW).Render(strings.Join(parts, " "))
+	return tabs + "\n" + helpStyle.Render("tab / shift+tab switch catalog")
 }
 
-// projectPanel is the top 1/3 of the left side: pick a project and its scope.
-func (m model) projectPanel() string {
-	return panelBorder(m.focus == focusProject).
-		Width(m.leftW - 2).Height(m.projPanelH - 2).
-		Render(m.projectView())
-}
-
-// toolPanel is the bottom 2/3 of the left side: the tool list or configurator.
+// toolPanel is the full-width panel: the tool list or configurator.
 func (m model) toolPanel() string {
-	content := m.list.View()
+	content := m.tabBar() + "\n" + m.list.View()
 	if m.screen == screenConfig {
 		content = m.configView()
 	}
-	return panelBorder(m.focus == focusTool).
-		Width(m.leftW - 2).Height(m.toolPanelH - 2).
-		Render(content)
-}
-
-// rightPanel shows the live output of the last/running command.
-func (m model) rightPanel() string {
-	head := "output"
-	if m.running {
-		head = "output · running…"
-	}
-	content := outTitleStyle.Render(head) + "\n" + m.vp.View()
-	return outBorderStyle.Width(m.rightW - 2).Height(m.panelH - 2).Render(content)
+	return gradientBox(content, m.width, m.panelH)
 }
 
 func (m model) configView() string {
 	var b strings.Builder
 
 	b.WriteString(titleStyle.Render(fmt.Sprintf(" %s — %s ", m.tool.Name, m.tool.Desc)))
-	b.WriteString("\n")
-	if m.activeProj >= 0 && m.activeProj < len(m.projects) {
-		b.WriteString(descStyle.Render("scope: "+m.projects[m.activeProj].Name) + "\n")
-	}
-	b.WriteString("\n")
+	b.WriteString("\n\n")
 
 	for i, f := range m.tool.Flags {
 		selected := i == m.cursor
@@ -603,14 +413,14 @@ func (m model) configView() string {
 		b.WriteString(statusStyle.Render(m.status) + "\n")
 	}
 	b.WriteString(helpStyle.Render(
-		"↑/↓ move · space toggle · ←/→ choice · ctrl+n fill-from-scope · ctrl+y copy · ctrl+r run · shift+tab projects · esc back"))
+		"↑/↓ move · space toggle · ←/→ choice · ctrl+y copy · ctrl+o print & quit · esc back"))
 
 	return b.String()
 }
 
 func (m model) commandBox() string {
 	cmd := m.tool.Command()
-	box := cmdBoxStyle.Width(maxInt(20, m.leftW-6))
+	box := cmdBoxStyle.Width(maxInt(20, m.width-6))
 	content := cmdTextStyle.Render(cmd)
 	if missing := m.tool.MissingRequired(); len(missing) > 0 {
 		content += "\n" + reqStyle.Render("missing required: "+strings.Join(missing, ", "))

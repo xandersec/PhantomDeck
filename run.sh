@@ -71,14 +71,13 @@ if ! command -v go >/dev/null 2>&1; then
 	fi
 fi
 
-# Pure-Go build: the --web server pulls in net/http, and the system gcc here
+# Pure-Go build: the system gcc here
 # crashes on cgo, so keep cgo off (the DNS resolver falls back to pure Go).
 export CGO_ENABLED=0
 go build -o web .
 
 # Put Go-installed tools on PATH so the commands assembled in the TUI and run
-# with ctrl+r (or the browser's Run button under --web) can actually find their
-# binaries. Most of the catalog
+# with ctrl+r can actually find their binaries. Most of the catalog
 # (subfinder, dnsx, httpx, naabu, katana, gau, waybackurls, ffuf, gobuster,
 # nuclei, dalfox, subzy, gowitness, amass, …) is installed with `go install`,
 # which drops binaries in $GOBIN or $GOPATH/bin — neither of which is on the
