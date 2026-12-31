@@ -3197,7 +3197,8 @@ const AppMap = {
     // Strip ANSI colour codes first — ffuf, gobuster, nuclei etc. run colourised
     // by default, and the escape sequences otherwise break every line match.
     const stripAnsi = (s) => String(s).replace(/\u001b\[[0-9;?]*[ -\/]*[@-~]/g, "");
-    lines = (lines || []).map(stripAnsi);
+    // Nmap's own banner and footer links are not part of the target.
+    lines = (lines || []).map(stripAnsi).filter((l) => !/https?:\/\/nmap\.org\b/i.test(l) || /^\s*\|/.test(l));
     const root = this.rootFor(project, cmd);
     const add = (id, props) => {
       let n = data.nodes.find((x) => x.id === id);
