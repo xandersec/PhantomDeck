@@ -59,6 +59,12 @@ and watch the command assemble live. **Copy** puts it on your clipboard, and
 stdout/stderr into the output console. Each tool
 has its own link (e.g. `http://localhost:7702/#web/subfinder`).
 
+### Home
+
+The page opens on **Home**: search every catalog at once (`/`), see whether the
+VPN is up, open a terminal, or jump to a tab. Click the PhantomDeck logo to come
+back. The colours follow the Sweet KDE theme, always dark.
+
 ### Browser catalogs
 
 The browser view bundles several catalogs and a toggle in the top-left to switch
