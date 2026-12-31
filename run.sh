@@ -74,7 +74,17 @@ fi
 # Pure-Go build: the --web server pulls in net/http, and the system gcc here
 # crashes on cgo, so keep cgo off (the DNS resolver falls back to pure Go).
 export CGO_ENABLED=0
-go build -o web .
+# No VCS stamp: git refuses a repo owned by another user (e.g. this folder mounted
+# into a container running as root), which would fail the build.
+bin="$PWD/web"
+if [ ! -w . ]; then
+	# Read-only checkout (e.g. a :ro container mount): build in the cache dir, and
+	# point at the bundled wordlists, which are otherwise looked up by the binary.
+	bin="${XDG_CACHE_HOME:-$HOME/.cache}/phantomdeck/web"
+	mkdir -p "$(dirname "$bin")"
+	export PENTEST_TUI_WORDLISTS="${PENTEST_TUI_WORDLISTS:-$PWD/wordlists}"
+fi
+go build -buildvcs=false -o "$bin" .
 
 # Put Go-installed tools on PATH so the commands assembled in the TUI and run
 # with ctrl+r can actually find their binaries. Most of the catalog
@@ -99,4 +109,4 @@ export PATH="$PATH:$HOME/.local/bin:/usr/local/bin:/usr/local/sbin:/usr/sbin:/sb
 # bundled ./wordlists dir. Uncomment and adjust if you keep SecLists elsewhere.
 # export PENTEST_TUI_WORDLISTS="$HOME/tools/SecLists"
 
-exec ./web "$@"
+exec "$bin" "$@"

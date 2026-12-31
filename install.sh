@@ -29,7 +29,7 @@ if [ "${1:-}" = "--build" ]; then
 		exit 1
 	fi
 	echo "==> building web from source"
-	( cd "$SRC" && CGO_ENABLED=0 go build -o web . )
+	( cd "$SRC" && CGO_ENABLED=0 go build -buildvcs=false -o web . )
 fi
 
 if [ ! -f "$SRC/web" ]; then
