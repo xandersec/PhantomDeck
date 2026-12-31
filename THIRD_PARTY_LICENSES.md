@@ -36,6 +36,9 @@ go-licenses report . > THIRD_PARTY_LICENSES.txt   # or 'save' to copy full texts
 | golang.org/x/sys | v0.27.0 | BSD-3-Clause |
 | golang.org/x/text | v0.3.8 | BSD-3-Clause |
 
+It also bundles the JetBrains Mono Nerd Font (Regular and Bold) in
+`webui/fonts/`, under the SIL Open Font License 1.1; see `webui/fonts/OFL.txt`.
+
 ## MIT License
 
 Applies to all modules marked "MIT" above. Copyright holders include, without

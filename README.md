@@ -42,6 +42,174 @@ Things to know:
   or any other catalog file (`run.sh` always rebuilds).
 
 
+## Browser view
+
+The same catalog can be driven from a browser tab instead of the terminal —
+handy for keeping the builder open beside your proxy:
+
+```bash
+./run.sh --web              # serves http://localhost:7702/ and opens a tab
+./run.sh --web --no-open    # just serve
+./run.sh --web --port 9000  # pick another port
+```
+
+Pick a tool on the left; on the right choose an active project, fill its flags,
+and watch the command assemble live. **Copy** puts it on your clipboard, and
+**Run** (`ctrl+enter`) executes it on the machine serving the page, streaming
+stdout/stderr into the output console. Each tool
+has its own link (e.g. `http://localhost:7702/#web/subfinder`).
+
+### Browser catalogs
+
+The browser view bundles several catalogs and a toggle in the top-left to switch
+between them:
+
+- **setup** — the [VPN panel](#vpn-openvpn) and engagement-setup helpers (/etc/hosts, a fully-knobbed nmap).
+- **Footprinting** — per-service enumeration one-liners (DNS, FTP, SMB/RPC, NFS,
+  SMTP, IMAP/POP3, SNMP, SSH, MySQL, MSSQL, Oracle TNS, IPMI, RDP, WinRM, WMI,
+  R-Services, RSYNC) plus crt.sh/Shodan OSINT, built from the HTBNotes vault's
+  Service Enumeration notes (`footprinting_catalog.go`).
+- **web** — the bug-bounty / web-recon tools and payloads documented below.
+- **AD** — the Active Directory tooling from the sibling `active-directory` app
+  (netexec, BloodHound, Kerberos attacks, impacket, ACL/delegation/shadow-cred
+  privilege escalation, Certipy, coercion/relay, …).
+- **Linux** / **Reverse Shells** — local-privesc enumeration and the reverse-shell
+  payload builder.
+- **File Transfers** — move files on/off a box: attacker HTTP/upload/SMB/WebDAV
+  servers, Linux & Windows download cradles (wget/curl, WebClient, certutil,
+  bitsadmin), uploads, netcat, and base64/openssl encoding, built from the
+  vault's File Transfers notes (`filetransfer_catalog.go`).
+
+Click a catalog to switch; each remembers its own selected tool, filter, and
+active project, and the URL carries the mode (`#ad/netexec`) so links and
+reloads land in the right place. The AD catalog itself still lives in the
+standalone `active-directory` TUI — here it's served read-only from a baked-in
+copy (`ad_catalog.go`), so re-copy that file if the AD catalog changes.
+
+Projects are **shared** across modes: the list lives in one file
+(`…/pentest-suite/projects.json`) that every browser mode reads
+and writes, so a project created anywhere shows up everywhere. (Older per-mode
+lists — `web`, `active-directory`, `linux`, `setup` — are picked up and merged
+automatically.)
+
+A few things to know:
+
+- **It runs real commands on this machine.** The server binds to `127.0.0.1`
+  only and rejects cross-origin requests, but there is no login: anything on this
+  machine that can reach the port can run the catalog's tools. Only run it on a
+  machine you control.
+- **Scope still applies.** The active project's out-of-scope list is enforced
+  server-side before anything runs, per mode.
+- **Projects are editable here too.** Use **＋ New** to create a project,
+  **✎ Scope** to add/remove its in- and out-of-scope entries, and **🗑 Delete**
+  to remove it. Changes write straight to the shared `projects.json`; the
+  **↻** button reloads it.
+- The page is `webui/index.html`, embedded in the binary with the catalogs
+  baked in at build time, so rebuild after editing `catalog.go` / `ad_catalog.go`
+  (`run.sh` always rebuilds).
+
+| Key (browser)        | Action                                   |
+| -------------------- | ---------------------------------------- |
+| `/`                  | filter the tool list                     |
+| `j`/`k`, `↑`/`↓`     | move through the list                    |
+| `g` / `G`            | first / last tool                        |
+| `y`                  | copy the assembled command               |
+| `ctrl+enter`         | run (or stop) the command                |
+| `esc`                | clear the filter                         |
+
+### VPN (OpenVPN)
+
+Open **Setup → VPN** (or click the VPN indicator in the banner), pick a profile
+and press **Connect**. Your desktop asks for your password, because OpenVPN needs
+root; PhantomDeck never sees it. Once connected, commands and terminals use the
+tunnel like anything else on the machine, and the banner shows your VPN address.
+
+- Profiles are found in `~/VPN`, `~/vpn` and `~/Downloads`, or use **Import** to
+  keep a private copy in `…/pentest-suite/vpn/`.
+- Profiles that ask for a username/password or key passphrase prompt in the panel.
+  Those are passed to OpenVPN and not saved.
+- Profiles that run scripts, load plugins, or write files (`up`, `plugin`, `log`,
+  …) are refused, since OpenVPN would do that as root.
+- Stopping PhantomDeck disconnects the VPN.
+- Needs `openvpn`, plus `pkexec` on a desktop. Without a desktop, run `sudo -v` in
+  the same terminal first.
+
+### Interactive terminal (split screen)
+
+The command builder's **Run** is one-shot: it assembles a catalog command and
+streams its output back, with no way to type into the running process. For
+anything that wants a real shell — responding to a prompt, chaining ad-hoc
+commands, poking at a target interactively — there's a full terminal.
+
+Click **⌗ Terminal** in the top-right to open the terminal workspace (it takes
+over the catalog view; click it again, or **✕ Close**, to go back). Each pane is
+an independent shell running on the machine serving the page, over a WebSocket
+to `/api/terminal`, backed by a real pseudo-terminal — so interactive programs,
+colours, and line editing all work.
+
+**Split screen** lets you watch several at once:
+
+- **＋ Split** (or `ctrl+shift+t`) opens another shell pane.
+- **Columns 1–4** sets how the panes tile, so you can line up two or three
+  side by side and compare their output live.
+- Terminals use JetBrains Mono Nerd Font, bundled in the binary, so prompt icons
+  and powerline glyphs render without installing it.
+- **A− / A+** change the text size; **✕** on a pane closes that shell.
+- Click a pane to focus it; what you type goes to that pane's shell. Paste works
+  too. Closing a pane (or the workspace) ends its shell.
+
+A few things to know:
+
+- **These are unrestricted shells**, not catalog commands — the project
+  out-of-scope block does **not** apply to what you type here (it can't know your
+  intent the way it can with an assembled command). Same trust model as the rest
+  of the app: localhost-only, same-origin-checked, no login, your machine.
+- The terminal is **Linux-only** (it needs a PTY; see `run.sh`). On other
+  platforms the pane opens and says so rather than failing silently.
+- The emulator is a compact, built-in one (no `xterm.js`, so it works offline).
+  It handles colours, carriage-return progress bars, cursor moves, and the
+  alternate-screen buffer; heavy full-screen TUIs (e.g. `vim`, `htop`) mostly
+  work but aren't pixel-perfect.
+
+### Application Map (Obsidian-style canvas)
+
+
+The **Application Map** tab (top-left toggle, alongside web / AD / Linux / …)
+draws a per-project, Obsidian-style canvas of the whole engagement and **builds
+itself from command output across every catalog**. Whenever you Run a tool, its
+output is parsed and the important parts are added as linked nodes:
+
+- **recon / probe** — `subfinder`, `amass`, `dnsx` FQDNs become **host /
+  subdomain** nodes; `naabu` `host:port` and `nmap` `PORT open SERVICE` lines
+  become **port** nodes; `nmap` `Nmap scan report for …` adds the host
+- **crawl / content discovery** — URLs from `httpx`, `katana`, `gau`,
+  `waybackurls` become **host → endpoint → param** nodes; `gobuster` / `ffuf` /
+  dirsearch path+status lines become **endpoint** nodes on the target host;
+  `arjun` discovered parameters become **param** nodes
+- **tech** — `httpx -tech-detect` / Wappalyzer `[nginx, PHP, WordPress]`
+  brackets become **tech** nodes on the host
+- **AD** — netexec/crackmapexec protocol lines become **host** + **domain**
+  nodes, with **user**, **cred** (valid logons / `Pwn3d!`) and **share**
+  (READ/WRITE) nodes from enumeration
+- **findings / attack vectors** — nuclei severities (`[high]`/`[critical]`),
+  `sqlmap` vulnerable parameters, `dalfox`/`[POC]` lines, `nikto` vuln notes and
+  nmap `VULNERABLE` become **finding** nodes linked to the host/param they hit
+
+Output is run through an ANSI-colour strip first, so colourised tools (`ffuf`,
+`gobuster`, `nuclei`, …) map correctly, and path-only output is attached to the
+target pulled from the command's `-u`/`-h`/URL so nothing floats free.
+
+Everything is laid out automatically but **fully draggable**; drag the
+background to pan and scroll to zoom. **⤢ Fit** reframes the graph, **＋ Node**
+drops a free note (double-click to rename, hover + **✕** to delete).
+
+It is **specific to a project** — pick one in the tab's own dropdown; each
+project stores its own map (in the browser, via `localStorage`), so one map
+accumulates everything you find on that engagement regardless of which catalog
+you ran the tool from. A seeded **★ Example map** (a small AD + web + nmap
+engagement) shows what a populated map looks like; **🗑 Delete map** removes the
+selected map (the example included), and **★ Example** reloads/resets it.
+
 ## Tools included
 
 Curated toward **bug bounty** — tools that find leads on their own and
@@ -178,7 +346,7 @@ go build -o web .     # pure-Go build; CGO is off (see run.sh)
 ./web                 # launch the TUI
 ```
 
-Or just `./run.sh` — it always rebuilds, puts your Go-installed tools on PATH, and launches.
+Or just `./run.sh` (TUI) / `./run.sh --web` (browser) — it always rebuilds, puts your Go-installed tools on PATH, and launches.
 
 To install it system-wide (binary at `/opt/pentest-tui`, launcher `web` on every
 user's PATH), run `sudo ./install.sh` from inside the app directory
@@ -239,7 +407,15 @@ command.
 | `model.go` | Bubble Tea model, catalog tabs, update loop, and panel rendering |
 | `run.go` | streams a running command's output into the right panel |
 | `wordlists.go` | resolves the bundled SecLists paths |
-| `main.go` | entrypoint; prints the last assembled command on quit |
+| `project.go` | the web view's project/scope store |
+| `ai_agent.go` | the web view's AI evaluation of tool output |
+| `web.go` | `--web` server: serves the catalog, runs commands, manages projects, enforces scope |
+| `terminal.go` / `ws.go` / `pty_linux.go` / `pty_other.go` | the split-screen browser terminals and their PTY backing |
+| `vpn.go` | runs and controls OpenVPN for the Setup tab |
+| `license.go` | licensing / entitlement checks |
+| `webui/fonts/` | JetBrains Mono Nerd Font for the browser terminals (SIL OFL 1.1) |
+| `webui/index.html` | the browser view (embedded in the binary) |
+| `main.go` | entrypoint; `--web` flag; prints the last assembled command on quit |
 
 ## Safety
 

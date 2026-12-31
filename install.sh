@@ -55,7 +55,7 @@ echo "==> writing global launcher /usr/local/bin/web"
 cat > /usr/local/bin/web <<'EOF'
 #!/usr/bin/env bash
 # Global launcher for the pentest TUI. Augments the invoking user's PATH so the
-# tools assembled in the TUI (and run with ctrl+r)
+# tools assembled in the TUI (and run with the browser Run button)
 # resolve, then execs the real binary. Mirrors run.sh's runtime PATH setup.
 APP_DIR=/opt/pentest-tui
 
@@ -81,3 +81,4 @@ chmod 0755 /usr/local/bin/web
 echo
 echo "Done. Any user can now run:"
 echo "    web            # terminal UI"
+echo "    web --web      # serve the browser UI"

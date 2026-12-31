@@ -71,7 +71,7 @@ if ! command -v go >/dev/null 2>&1; then
 	fi
 fi
 
-# Pure-Go build: the system gcc here
+# Pure-Go build: the --web server pulls in net/http, and the system gcc here
 # crashes on cgo, so keep cgo off (the DNS resolver falls back to pure Go).
 export CGO_ENABLED=0
 go build -o web .
