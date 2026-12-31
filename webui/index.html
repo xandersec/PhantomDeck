@@ -3256,6 +3256,11 @@ const AppMap = {
     const stripAnsi = (s) => String(s).replace(/\u001b\[[0-9;?]*[ -\/]*[@-~]/g, "");
     // Nmap's own banner and footer links are not part of the target.
     lines = (lines || []).map(stripAnsi).filter((l) => !/https?:\/\/nmap\.org\b/i.test(l) || /^\s*\|/.test(l));
+    // Noise filters: a valid finding is a confirmed result, not a failure,
+    // denial, or a string that merely looks like a host/account.
+    const isFail = (x) => /\[-\]|\[!\]|\bnot vulnerable\b|\baccess[_ ]denied\b|\bstatus_[a-z_]*(denied|failure|logon)\b|\bconnection (refused|reset|timed out)\b|\btimed out\b|\bno route to host\b|\b(host|network) unreachable\b|\bauthentication failed\b|\blogin failed\b|\b(could|couldn.t|unable|failed) (to )?(connect|bind|resolve)\b/i.test(x);
+    // A token ending in a file/resource extension is not a hostname.
+    const FILE_EXT = /\.(php[0-9s]?|html?|aspx?|jspx?|cgi|do|action|cfm|pl|py|rb|sh|js|mjs|css|json|xml|ya?ml|txt|md|png|jpe?g|gif|svg|ico|woff2?|ttf|map|bak|old|swp|zip|gz|tgz|tar|7z|rar|pdf|conf|cnf|ini|log)$/i;
     const root = this.rootFor(project, cmd);
     const add = (id, props) => {
       let n = data.nodes.find((x) => x.id === id);
@@ -3289,7 +3294,7 @@ const AppMap = {
     // nikto, sqlmap, arjun — which print paths/params, not full URLs) attaches to
     // the right host instead of floating free.
     let cmdBase = null; // { origin, host, fuzzPath }
-    {
+    if (modeKey === "web") { // -u/-h is a URL for web tools; elsewhere it's a username/host flag
       const mu = cmd.match(/(?:^|\s)(?:-u|--url|-h|--host|--targets?)[=\s]+['"]?([^\s'"]+)/i)
               || cmd.match(/https?:\/\/[^\s'"]+/);
       let v = mu ? (mu[1] || mu[0]) : "";
@@ -3377,11 +3382,12 @@ const AppMap = {
     }
 
     // ── web: full URLs → host + endpoint + params (httpx, katana, gau, nuclei…)
-    const text = lines.join("\n");
     const urlRe = /\bhttps?:\/\/[^\s"'<>)\]]+/gi;
     const seen = new Set();
-    let um;
-    while ((um = urlRe.exec(text))) {
+    for (const ln of lines) {
+      if (isFail(ln)) continue; // a URL inside a failed/refused line is not a live endpoint
+      let um;
+      while ((um = urlRe.exec(ln))) {
       const u = um[0].replace(/[.,;]+$/, "");
       if (seen.has(u)) continue;
       seen.add(u);
@@ -3396,6 +3402,7 @@ const AppMap = {
           addParam(url.origin, path, k, en.id, "on " + path);
         });
       }
+      }
     }
 
     // ── per-line web/recon parsers ────────────────────────────────────────────
@@ -3403,15 +3410,15 @@ const AppMap = {
     const KNOWN_TECH = /^(nginx|apache|iis|tomcat|jetty|express|php|asp\.net|aspnet|node\.js|react|angular|vue|wordpress|drupal|joomla|laravel|django|flask|rails|cloudflare|akamai|fastly|varnish|openssl|jquery|bootstrap|litespeed|gunicorn|werkzeug|kestrel|envoy|haproxy|windows|ubuntu|debian|centos|google|amazon|aws|azure)/i;
     for (const raw of lines) {
       const t = raw.trim();
-      if (!t) continue;
+      if (!t || isFail(t)) continue;
       const low = t.toLowerCase().replace(/^\*\./, "");
 
       // bare subdomain / FQDN listing (subfinder, amass, assetfinder, dnsx)
-      if (/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/.test(low)) { ensureHost(low); continue; }
+      if (/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/.test(low) && !FILE_EXT.test(low)) { ensureHost(low); continue; }
 
       // host:port (naabu)  →  host + port node
       let m = t.match(/^((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}|\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})$/i);
-      if (m) {
+      if (m && +m[2] >= 1 && +m[2] <= 65535 && !FILE_EXT.test(m[1])) {
         const hid = ensureHost(m[1].toLowerCase());
         const pn = add("port:" + (hid || rootId) + ":" + m[2] + "/tcp", { type: "port", label: m[2] + "/tcp", sub: "" });
         if (pn) link(hid || rootId, pn.id);
@@ -3517,6 +3524,16 @@ const AppMap = {
           const osm = info.match(/(Windows[^()]*?)(?:\s*\(|$)/i);
           if (hn && osm) hn.sub = (nb && nb !== "." ? nb + " · " : "") + osm[1].trim();
           else if (hn && nb && nb !== "." && !hn.sub) hn.sub = nb;
+          // Successful auth on this line ("[+] DOMAIN\user:pass (Pwn3d!)") is a
+          // valid credential — the single most important AD finding.
+          const cm = /\[\+\]/.test(t) && info.match(/([A-Za-z0-9.\-]+)\\([A-Za-z0-9._$\-]+):(\S+?)(?:\s+\(Pwn3d!\))?$/);
+          if (cm) {
+            const pwn = /\(Pwn3d!\)/i.test(info), dl = cm[1].toLowerCase();
+            const cn = add("cred:" + dl + "\\" + cm[2].toLowerCase(),
+              { type: "cred", label: cm[1] + "\\" + cm[2], sub: pwn ? "valid creds · Pwn3d!" : "valid creds" });
+            const dnc = data.nodes.find((n) => n.id === "domain:" + dl);
+            if (cn) link(dnc ? dnc.id : hid, cn.id);
+          }
           continue;
         }
         // Valid credentials:  [+] CORP.LOCAL\user:password  (Pwn3d!)
@@ -3529,19 +3546,23 @@ const AppMap = {
           if (un) link(dn ? dn.id : rootId, un.id);
           continue;
         }
-        // Readable/writable share:  SYSVOL  READ  Logon server share
-        m = t.match(/^(\S+)\s+(READ,WRITE|READ|WRITE)\b(?:\s+(.*))?$/i);
-        if (m && m[1].toLowerCase() !== "share" && !/permission/i.test(t)) {
+        // Readable/writable share:  SYSVOL  READ[,WRITE]  [remark]
+        m = t.match(/^([A-Za-z0-9._$\-]{1,40})\s+(READ,WRITE|READ|WRITE)\b(?:\s+(.*))?$/i);
+        if (m && !/^(share|disk|type|comment|name|ipc)$/i.test(m[1])) {
           const sn = add("share:" + m[1].toLowerCase(), { type: "share", label: m[1], sub: m[2].toUpperCase() });
           if (sn) link(rootId, sn.id);
           continue;
         }
-        // Enumerated domain account:  CORP.LOCAL\username
-        m = t.match(/(?:^|\s)([A-Za-z][A-Za-z0-9.\-]+)\\([A-Za-z0-9._$\-]+)(?=\s|$)/);
-        if (m && !/\[[+*\-!]\]/.test(t)) {
-          const un = add("user:" + m[1].toLowerCase() + "\\" + m[2].toLowerCase(),
+        // Enumerated domain account:  CORP.LOCAL\username — only when DOMAIN is a
+        // domain we've actually confirmed (so C:\Users, HKLM\…, \\host\share and
+        // other path-shaped lines never become "users").
+        m = t.match(/(?:^|\s)([A-Za-z][A-Za-z0-9.\-]{1,30})\\([A-Za-z0-9._$\-]{1,40})(?=\s|$)/);
+        const domLow = m ? m[1].toLowerCase() : "";
+        const domOk = m && (data.nodes.some((n) => n.id === "domain:" + domLow) || domLow.includes(".") || (isDomainRoot && String(root).toLowerCase() === domLow));
+        if (m && domOk && !/\[[+*\-!]\]/.test(t) && !/[/]|:\\|\\\\/.test(t) && !/^\d+$/.test(m[2])) {
+          const un = add("user:" + domLow + "\\" + m[2].toLowerCase(),
             { type: "user", label: m[1] + "\\" + m[2], sub: "domain account" });
-          const dn = data.nodes.find((n) => n.id === "domain:" + m[1].toLowerCase());
+          const dn = data.nodes.find((n) => n.id === "domain:" + domLow);
           if (un) link(dn ? dn.id : rootId, un.id);
           continue;
         }
@@ -3551,9 +3572,9 @@ const AppMap = {
     // ── findings: nuclei severities, nmap VULNERABLE, [POC] lines ─────────────
     for (const raw of lines) {
       const t = raw.trim();
-      if (!t) continue;
-      const sev = t.match(/\[(critical|high|medium|low|info)\]/i);
-      const vuln = /\bVULNERABLE\b/.test(t);
+      if (!t || isFail(t)) continue;
+      const sev = t.match(/\[(critical|high|medium|low)\]/i); // info level is noise, not a finding
+      const vuln = /\bvulnerable\b/i.test(t) && !/\bnot\s+vulnerable\b/i.test(t);
       const poc = /\[POC\]/i.test(t);
       if (!sev && !vuln && !poc) continue;
       const urlm = t.match(/https?:\/\/[^\s"'<>)\]]+/);
