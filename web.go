@@ -345,11 +345,16 @@ type runReq struct {
 		Value   string `json:"value"`
 		Enabled bool   `json:"enabled"`
 	} `json:"values"`
+	// Command, when non-empty, is a hand-edited command line the page wants run
+	// as-is instead of the one assembled from the tool's flags. It still passes
+	// the same out-of-scope check. This is the same trust boundary as the
+	// interactive terminal: localhost-only, same-origin, your own machine.
+	Command string `json:"command"`
 }
 
-// handleRun rebuilds the command from the authoritative catalog (never from a
-// client-supplied command string), enforces the same required-field and
-// out-of-scope checks as the TUI's ctrl+r, then runs it and streams combined
+// handleRun runs a command for the page: either the hand-edited command string
+// (when the page sends one) or the command rebuilt from the catalog tool and
+// its flags. Either way the out-of-scope check applies, then it streams combined
 // stdout/stderr back as newline-delimited JSON. The command is tied to the
 // request context, so the browser aborting the fetch kills it.
 func handleRun(w http.ResponseWriter, r *http.Request) {
@@ -363,36 +368,44 @@ func handleRun(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	mode, ok := modeFor(req.Mode)
-	if !ok {
-		http.Error(w, "unknown mode", http.StatusBadRequest)
-		return
-	}
-	tools := mode.tools()
-	if req.Tool < 0 || req.Tool >= len(tools) {
-		http.Error(w, "no such tool", http.StatusBadRequest)
-		return
-	}
-
-	// Apply the submitted values onto a fresh clone of the catalog tool.
-	t := tools[req.Tool].clone()
-	for i := range t.Flags {
-		if i >= len(req.Values) {
-			break
+	var cmdStr string
+	if edited := strings.TrimSpace(req.Command); edited != "" {
+		// Hand-edited command: run it verbatim, bypassing the flag-assembly and
+		// required-field checks (the operator is overriding them on purpose).
+		cmdStr = edited
+	} else {
+		mode, ok := modeFor(req.Mode)
+		if !ok {
+			http.Error(w, "unknown mode", http.StatusBadRequest)
+			return
 		}
-		switch t.Flags[i].Kind {
-		case KindBool:
-			t.Flags[i].Enabled = req.Values[i].Enabled
-		default:
-			t.Flags[i].Value = req.Values[i].Value
+		tools := mode.tools()
+		if req.Tool < 0 || req.Tool >= len(tools) {
+			http.Error(w, "no such tool", http.StatusBadRequest)
+			return
 		}
-	}
 
-	if miss := t.MissingRequired(); len(miss) > 0 {
-		writeRunError(w, "missing required: "+strings.Join(miss, ", "))
-		return
+		// Apply the submitted values onto a fresh clone of the catalog tool.
+		t := tools[req.Tool].clone()
+		for i := range t.Flags {
+			if i >= len(req.Values) {
+				break
+			}
+			switch t.Flags[i].Kind {
+			case KindBool:
+				t.Flags[i].Enabled = req.Values[i].Enabled
+			default:
+				t.Flags[i].Value = req.Values[i].Value
+			}
+		}
+
+		if miss := t.MissingRequired(); len(miss) > 0 {
+			writeRunError(w, "missing required: "+strings.Join(miss, ", "))
+			return
+		}
+		cmdStr = t.Command()
 	}
-	cmdStr := t.Command()
+	// The out-of-scope block applies to the edited command too.
 	if hit := outOfScopeHitFor(req.Project, cmdStr); hit != "" {
 		writeRunError(w, "blocked — command targets out-of-scope: "+hit)
 		return

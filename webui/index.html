@@ -296,10 +296,11 @@
 
   /* command box — part of the normal scroll flow, at the end of the flags. */
   .cmd {
-    position: relative;
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
     margin: 0;
     padding: 14px 16px;
-    overflow-x: auto;
     background: var(--code-bg);
     color: var(--code-fg);
     border: 1px solid var(--border);
@@ -307,7 +308,20 @@
     font: 13.5px/1.55 var(--mono);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+    resize: vertical;
+    overflow: hidden;
+    min-height: 2.6em;
   }
+  textarea.cmd:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--sel); }
+  textarea.cmd.edited { border-color: var(--accent-soft); }
+  .cmdhead { display: flex; align-items: center; gap: 10px; }
+  .cmdreset {
+    font: 600 10.5px/1 var(--sans); letter-spacing: 0.04em; text-transform: none;
+    padding: 4px 9px; border: 1px solid var(--border); border-radius: 999px;
+    background: transparent; color: var(--accent-soft); cursor: pointer;
+  }
+  .cmdreset:hover { border-color: var(--accent-soft); background: var(--sel); }
+  .cmdnote { margin: 6px 0 0; color: var(--accent-soft); font-size: 12px; }
   .missmsg { margin: 6px 0 0; color: var(--danger); font-size: 12.5px; }
   .actions { display: flex; gap: 8px; margin-top: 10px; align-items: center; flex-wrap: wrap; }
   button.act {
@@ -1191,6 +1205,8 @@ let shown = CATALOG; // tools passing the filter, in catalog order
 let current = null;  // selected tool (catalog entry)
 let work = [];       // per-flag working state: {value, enabled} parallel to current.Flags
 let runCtl = null;   // AbortController for the in-flight run, or null
+let cmdEdited = false; // the command box was hand-edited (overrides the flags)
+let editedCmd = "";    // the hand-edited command text, when cmdEdited
 
 function esc(s) {
   return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -1342,6 +1358,7 @@ function select(t) {
   // Changing tool abandons any in-flight run's UI (the fetch is aborted).
   stopRun();
   current = t;
+  cmdEdited = false; editedCmd = ""; // a new tool starts from its flags
   // Fresh working copy from the catalog defaults.
   work = (t.Flags || []).map((f) => ({ value: f.Value || "", enabled: !!f.Enabled }));
   // Prefill the primary target from the active project's first in-scope entry.
@@ -1511,11 +1528,28 @@ function renderDetail() {
   const wrap = document.createElement("div");
   wrap.className = "cmdwrap";
   wrap.innerHTML =
-    '<h2 class="cmdhead">Command</h2>' +
-    '<pre class="cmd" id="cmd"></pre>' +
+    '<h2 class="cmdhead">Command<button type="button" class="cmdreset" id="cmd-reset" hidden>↺ reset to flags</button></h2>' +
+    '<textarea class="cmd" id="cmd" spellcheck="false" autocomplete="off" autocapitalize="off" rows="1" aria-label="Command (editable)"></textarea>' +
+    '<p class="cmdnote" id="cmdnote" hidden>Editing the command directly — flag changes won\'t apply until you reset.</p>' +
     '<p class="missmsg" id="miss" hidden></p>' +
     '<div class="actions">' + actions + "</div>";
   art.append(wrap);
+  const cmdBox = wrap.querySelector("#cmd");
+  cmdBox.addEventListener("input", () => {
+    cmdEdited = true;
+    editedCmd = cmdBox.value;
+    autosizeCmd();
+    updateCmd();
+  });
+  // Ctrl/Cmd+Enter runs straight from the box; plain Enter inserts a newline.
+  cmdBox.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); primaryRun(); }
+  });
+  wrap.querySelector("#cmd-reset").addEventListener("click", () => {
+    cmdEdited = false; editedCmd = "";
+    updateCmd();
+    cmdBox.focus();
+  });
   wrap.querySelector("#copy").addEventListener("click", copyCmd);
   const runBtn = wrap.querySelector("#run");
   if (runBtn) runBtn.addEventListener("click", toggleRun);
@@ -1794,13 +1828,34 @@ function updateScopeLine() {
   el.textContent = "(" + (p.in_scope || []).length + " in / " + (p.out_of_scope || []).length + " out of scope)";
 }
 
+// currentCommand is what Copy/Run/terminals actually use: the hand-edited text
+// when the box was edited, otherwise the command assembled from the flags.
+function currentCommand() {
+  return cmdEdited ? editedCmd : buildCommand();
+}
+
+// autosizeCmd grows the command textarea to fit its contents.
+function autosizeCmd() {
+  const el = document.getElementById("cmd");
+  if (!el) return;
+  el.style.height = "auto";
+  el.style.height = el.scrollHeight + "px";
+}
+
 function updateCmd() {
   const cmdEl = document.getElementById("cmd");
   if (!cmdEl) return;
-  const cmd = buildCommand();
-  cmdEl.textContent = cmd || "(empty)";
+  const cmd = currentCommand();
+  // Don't clobber what the user is typing; only the flags drive the box text.
+  if (!cmdEdited) cmdEl.value = cmd;
+  autosizeCmd();
+  const resetBtn = document.getElementById("cmd-reset");
+  if (resetBtn) resetBtn.hidden = !cmdEdited;
+  cmdEl.classList.toggle("edited", cmdEdited);
+  const note = document.getElementById("cmdnote");
+  if (note) note.hidden = !cmdEdited;
 
-  const miss = missingRequired();
+  const miss = cmdEdited ? [] : missingRequired();
   const missEl = document.getElementById("miss");
   missEl.hidden = miss.length === 0;
   if (miss.length) missEl.textContent = "missing required: " + miss.join(", ");
@@ -1825,7 +1880,8 @@ function updateCmd() {
     else if (miss.length) { actmsg.textContent = "fill required fields to run"; actmsg.classList.remove("warn"); }
     else if (!SERVED) { actmsg.textContent = "open via --web to run commands"; actmsg.classList.remove("warn"); }
     else { actmsg.textContent = ""; actmsg.classList.remove("warn"); }
-    const disabled = !SERVED || miss.length > 0 || !!hit;
+    const empty = cmdEdited && !cmd.trim();
+    const disabled = !SERVED || miss.length > 0 || !!hit || empty;
     for (const b of runBtns) b.disabled = disabled;
   }
 }
@@ -2101,7 +2157,7 @@ Home.init();
 // ── run / copy ──────────────────────────────────────────────────────────────
 function copyCmd() {
   if (current && current.isVPN) return;
-  const cmd = buildCommand();
+  const cmd = currentCommand();
   navigator.clipboard?.writeText(cmd).then(
     () => toast("Copied ✓"),
     () => toast("Copy failed"),
@@ -2141,12 +2197,13 @@ function stopRun() {
 
 async function run() {
   if (!current || current.isVPN || !SERVED) return;
-  const miss = missingRequired();
+  const miss = cmdEdited ? [] : missingRequired();
   if (miss.length) { toast("missing required fields"); return; }
+  if (cmdEdited && !editedCmd.trim()) { toast("empty command"); return; }
 
   // Capture this run's command + output so the Application Map can map what it
   // discovers (nmap hosts/ports, web endpoints/params, AD users/creds/shares).
-  AppMap.beginRun(buildCommand(), mode.key);
+  AppMap.beginRun(currentCommand(), mode.key);
 
   const idx = current._i;
   const values = (current.Flags || []).map((f, i) =>
@@ -2166,7 +2223,7 @@ async function run() {
     const res = await fetch("/api/run", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mode: mode.key, tool: idx, project: activeProject, values }),
+      body: JSON.stringify({ mode: mode.key, tool: idx, project: activeProject, values, command: cmdEdited ? editedCmd : "" }),
       signal: runCtl.signal,
     });
     if (!res.ok || !res.body) {
@@ -2225,10 +2282,10 @@ const REV_ROLE = {
 };
 function runInTerminal(role) {
   if (!SERVED) { toast("open via --web to run"); return; }
-  const miss = missingRequired();
+  const miss = cmdEdited ? [] : missingRequired();
   if (miss.length) { toast("missing required: " + miss.join(", ")); return; }
-  const cmd = buildCommand();
-  if (!cmd) { toast("empty command"); return; }
+  const cmd = currentCommand();
+  if (!cmd.trim()) { toast("empty command"); return; }
   const hit = outOfScopeHit(cmd);
   if (hit) { toast("out-of-scope: " + hit + " — blocked"); return; }
   const pane = TermWorkspace.sendToRole(role, cmd);
