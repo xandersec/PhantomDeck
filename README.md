@@ -205,6 +205,11 @@ Output is run through an ANSI-colour strip first, so colourised tools (`ffuf`,
 `gobuster`, `nuclei`, …) map correctly, and path-only output is attached to the
 target pulled from the command's `-u`/`-h`/URL so nothing floats free.
 
+Port cards show everything nmap reported for that port: state, reason, version
+and the output of each script. Host cards get the OS and host-wide script
+results. Scanning again adds to or updates the same cards. Use a card's header to
+drag it; its details can be selected and scrolled.
+
 Everything is laid out automatically but **fully draggable**; drag the
 background to pan and scroll to zoom. **⤢ Fit** reframes the graph, **＋ Node**
 drops a free note (double-click to rename, hover + **✕** to delete).
