@@ -54,6 +54,7 @@ func webModes() []webMode {
 		{Key: "footprinting", Label: "Footprinting", tools: func() []Tool { return reconTools(false) }},
 		{Key: "web", Label: "Web", tools: func() []Tool { return catalog }},
 		{Key: "ad", Label: "AD", tools: func() []Tool { return adCatalog }},
+		{Key: "password", Label: "Password Attacks", tools: func() []Tool { return passwordCatalog }},
 		{Key: "linux", Label: "Linux", tools: func() []Tool { return linuxCatalog }},
 		{Key: "revshell", Label: "Reverse Shells", tools: func() []Tool { return revshellCatalog }},
 		{Key: "filetransfer", Label: "File Transfers", tools: func() []Tool { return fileTransferCatalog }},

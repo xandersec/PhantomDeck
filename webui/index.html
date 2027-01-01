@@ -1271,6 +1271,7 @@ function buildCommand() {
     const v = (work[i].value || "").trim();
     if (!v) return;
     if (f.Positional) positionals.push(shellQuote(v));
+    else if (f.Joined) parts.push(f.Flag + "=" + shellQuote(v));
     else parts.push(f.Flag, shellQuote(v));
   });
   // PositionalsFirst tools (e.g. netexec) put the target before option flags so

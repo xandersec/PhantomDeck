@@ -43,6 +43,9 @@ type Flag struct {
 	Required bool
 	// Positional emits just the Value (no Flag token), used for targets/URLs.
 	Positional bool
+	// Joined writes the flag and value as one token, "flag=value", for tools
+	// whose parser needs it (e.g. John: --wordlist=FILE, not --wordlist FILE).
+	Joined bool
 	// Protos restricts a flag to certain values of the tool's {PROTO} choice
 	// (e.g. netexec's --shares is SMB-only). Empty means it applies to all.
 	Protos []string
@@ -119,6 +122,10 @@ func (t Tool) Command() string {
 			}
 			if f.Positional {
 				positionals = append(positionals, shellQuote(v))
+				continue
+			}
+			if f.Joined {
+				parts = append(parts, f.Flag+"="+shellQuote(v))
 				continue
 			}
 			parts = append(parts, f.Flag, shellQuote(v))

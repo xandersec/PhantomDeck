@@ -57,6 +57,7 @@ func catalogModes() []catalogMode {
 		{label: "Recon", tools: func() []Tool { return footprintingCatalog }},
 		{label: "Web", tools: func() []Tool { return catalog }},
 		{label: "AD", tools: func() []Tool { return adCatalog }},
+		{label: "Password Attacks", tools: func() []Tool { return passwordCatalog }},
 		{label: "Linux", tools: func() []Tool { return linuxCatalog }},
 		{label: "Reverse Shells", tools: func() []Tool { return revshellCatalog }},
 		{label: "File Transfers", tools: func() []Tool { return fileTransferCatalog }},
