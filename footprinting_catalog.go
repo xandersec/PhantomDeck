@@ -250,7 +250,7 @@ var footprintingCatalog = []Tool{
 		Flags: []Flag{fpIP()},
 	},
 	{
-		Name: "smb: samrdump", Binary: "samrdump.py {IP}", Category: "SMB/RPC (445)",
+		Name: "smb: samrdump", Binary: "impacket-samrdump {IP}", Category: "SMB/RPC (445)",
 		Desc:  "Enumerate users via Impacket's SAMR dump",
 		Flags: []Flag{fpIP()},
 	},
@@ -260,13 +260,13 @@ var footprintingCatalog = []Tool{
 		Flags: []Flag{fpIP()},
 	},
 	{
-		Name: "smb: crackmapexec (null)", Binary: "crackmapexec smb {IP} --shares -u '' -p ''",
+		Name: "smb: netexec (null session)", Binary: "nxc smb {IP} --shares -u '' -p ''",
 		Category: "SMB/RPC (445)",
 		Desc:     "Enumerate shares with a null session via CME/NetExec",
 		Flags:    []Flag{fpIP()},
 	},
 	{
-		Name: "smb: enum4linux-ng", Binary: "enum4linux-ng.py {IP} -A", Category: "SMB/RPC (445)",
+		Name: "smb: enum4linux-ng", Binary: "enum4linux-ng {IP} -A", Category: "SMB/RPC (445)",
 		Desc:  "Do-everything SMB enumeration (users, shares, groups, policy)",
 		Flags: []Flag{fpIP()},
 	},
@@ -369,7 +369,7 @@ var footprintingCatalog = []Tool{
 	},
 	{
 		Name: "ssh: key login", Binary: "ssh -i {KEY} {USER}@{IP}", Category: "SSH (22)",
-		Desc:  "Log in with a private key (chmod 600 the key first)",
+		Desc: "Log in with a private key (chmod 600 the key first)",
 		Flags: []Flag{
 			{Flag: "{KEY}", Name: "Private key", Kind: KindString, Required: true,
 				Placeholder: "~/.ssh/id_rsa_htb", Desc: "Path to the private key file"},
@@ -409,7 +409,7 @@ var footprintingCatalog = []Tool{
 
 	// ── MSSQL (1433) ─────────────────────────────────────────────────────────
 	{
-		Name: "mssql: mssqlclient (winauth)", Binary: "mssqlclient.py {USER}@{IP} -windows-auth",
+		Name: "mssql: mssqlclient (winauth)", Binary: "impacket-mssqlclient {USER}@{IP} -windows-auth",
 		Category: "MSSQL (1433)",
 		Desc:     "Impacket MSSQL client using Windows authentication",
 		Flags:    []Flag{fpUser(), fpIP()},
@@ -430,7 +430,7 @@ var footprintingCatalog = []Tool{
 		Flags:    []Flag{fpIP()},
 	},
 	{
-		Name: "oracle: odat all", Binary: "./odat.py all -s {IP}", Category: "Oracle TNS (1521)",
+		Name: "oracle: odat all", Binary: "odat all -s {IP}", Category: "Oracle TNS (1521)",
 		Desc:  "Run every ODAT check against the TNS listener",
 		Flags: []Flag{fpIP()},
 	},
