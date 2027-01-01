@@ -141,7 +141,7 @@ var adCatalog = []Tool{
 		},
 	},
 	{
-		Name: "GetNPUsers · AS-REP roast", Binary: "GetNPUsers.py", Category: "kerberos",
+		Name: "GetNPUsers · AS-REP roast", Binary: "impacket-GetNPUsers", Category: "kerberos",
 		Desc: "Harvest AS-REP hashes for users without pre-auth",
 		Flags: []Flag{
 			{Name: "Target", Kind: KindString, Positional: true, Required: true,
@@ -156,7 +156,7 @@ var adCatalog = []Tool{
 		},
 	},
 	{
-		Name: "GetUserSPNs · Kerberoast", Binary: "GetUserSPNs.py", Category: "kerberos",
+		Name: "GetUserSPNs · Kerberoast", Binary: "impacket-GetUserSPNs", Category: "kerberos",
 		Desc: "Request service tickets for SPN accounts and crack offline",
 		Flags: []Flag{
 			{Name: "Target", Kind: KindString, Positional: true, Required: true,
@@ -169,7 +169,7 @@ var adCatalog = []Tool{
 		},
 	},
 	{
-		Name: "getTGT", Binary: "getTGT.py", Category: "kerberos",
+		Name: "getTGT", Binary: "impacket-getTGT", Category: "kerberos",
 		Desc: "Request a TGT (overpass-the-hash) into a .ccache",
 		Flags: []Flag{
 			{Name: "Target", Kind: KindString, Positional: true, Required: true,
@@ -182,7 +182,7 @@ var adCatalog = []Tool{
 
 	// ── Credential dumping ─────────────────────────────────────────────────
 	{
-		Name: "secretsdump", Binary: "secretsdump.py", Category: "credentials",
+		Name: "secretsdump", Binary: "impacket-secretsdump", Category: "credentials",
 		Desc: "Dump SAM/LSA/NTDS hashes — DCSync with -just-dc",
 		Flags: []Flag{
 			{Name: "Target", Kind: KindString, Positional: true, Required: true,
@@ -202,7 +202,7 @@ var adCatalog = []Tool{
 	// flags as a path. Each needs an existing write/control right over the
 	// target object — these configure or exploit it, they don't grant it.
 	{
-		Name: "dacledit · grant DCSync", Binary: "dacledit.py", Category: "privilege escalation",
+		Name: "dacledit · grant DCSync", Binary: "impacket-dacledit", Category: "privilege escalation",
 		Desc: "Abuse WriteDACL over the domain: add an ACE giving a principal you control replication rights, then DCSync with secretsdump",
 		Flags: []Flag{
 			{Name: "Target", Kind: KindString, Positional: true, Required: true,
@@ -219,7 +219,7 @@ var adCatalog = []Tool{
 		},
 	},
 	{
-		Name: "pywhisker · shadow credentials", Binary: "pywhisker.py", Category: "privilege escalation",
+		Name: "pywhisker · shadow credentials", Binary: "pywhisker", Category: "privilege escalation",
 		Desc: "With GenericWrite/GenericAll over a target: add a msDS-KeyCredentialLink key, then PKINIT-auth as them (no password reset)",
 		Flags: []Flag{
 			{Flag: "-d", Name: "Domain", Kind: KindString, Required: true, Placeholder: "corp.local", Desc: "AD domain"},
@@ -233,7 +233,7 @@ var adCatalog = []Tool{
 		},
 	},
 	{
-		Name: "addcomputer · machine account", Binary: "addcomputer.py", Category: "privilege escalation",
+		Name: "addcomputer · machine account", Binary: "impacket-addcomputer", Category: "privilege escalation",
 		Desc: "Create a computer account (default MachineAccountQuota=10 lets any user) to own a principal for RBCD",
 		Flags: []Flag{
 			{Name: "Target", Kind: KindString, Positional: true, Required: true,
@@ -247,7 +247,7 @@ var adCatalog = []Tool{
 		},
 	},
 	{
-		Name: "rbcd · delegation write", Binary: "rbcd.py", Category: "privilege escalation",
+		Name: "rbcd · delegation write", Binary: "impacket-rbcd", Category: "privilege escalation",
 		Desc: "With write rights over a computer: set msDS-AllowedToActOnBehalfOfOtherIdentity so your account can S4U-impersonate anyone to it",
 		Flags: []Flag{
 			{Name: "Target", Kind: KindString, Positional: true, Required: true,
@@ -262,7 +262,7 @@ var adCatalog = []Tool{
 		},
 	},
 	{
-		Name: "getST · S4U impersonation", Binary: "getST.py", Category: "privilege escalation",
+		Name: "getST · S4U impersonation", Binary: "impacket-getST", Category: "privilege escalation",
 		Desc: "Cash in RBCD/constrained delegation: request a service ticket as any user (e.g. Administrator) to the target service",
 		Flags: []Flag{
 			{Name: "Target", Kind: KindString, Positional: true, Required: true,
@@ -277,7 +277,7 @@ var adCatalog = []Tool{
 
 	// ── Lateral movement ───────────────────────────────────────────────────
 	{
-		Name: "wmiexec", Binary: "wmiexec.py", Category: "lateral movement",
+		Name: "wmiexec", Binary: "impacket-wmiexec", Category: "lateral movement",
 		Desc: "Semi-interactive shell over WMI (no service, quieter)",
 		Flags: []Flag{
 			{Name: "Target", Kind: KindString, Positional: true, Required: true,
@@ -289,7 +289,7 @@ var adCatalog = []Tool{
 		},
 	},
 	{
-		Name: "psexec", Binary: "psexec.py", Category: "lateral movement",
+		Name: "psexec", Binary: "impacket-psexec", Category: "lateral movement",
 		Desc: "SYSTEM shell via a remote service (loud but reliable)",
 		Flags: []Flag{
 			{Name: "Target", Kind: KindString, Positional: true, Required: true,
@@ -328,7 +328,7 @@ var adCatalog = []Tool{
 		},
 	},
 	{
-		Name: "ntlmrelayx", Binary: "ntlmrelayx.py", Category: "coercion/relay",
+		Name: "ntlmrelayx", Binary: "impacket-ntlmrelayx", Category: "coercion/relay",
 		Desc: "Relay captured NTLM auth to other hosts",
 		Flags: []Flag{
 			{Flag: "-t", Name: "Target", Kind: KindString, Placeholder: "smb://10.10.10.2", Desc: "Single relay target"},
@@ -342,7 +342,7 @@ var adCatalog = []Tool{
 
 	// ── AD CS (certificate) abuse ──────────────────────────────────────────
 	{
-		Name: "certipy", Binary: "certipy {ACTION}", Category: "adcs",
+		Name: "certipy", Binary: "certipy-ad {ACTION}", Category: "adcs",
 		Desc: "Find and abuse vulnerable AD Certificate Services templates",
 		Flags: []Flag{
 			{Flag: "{ACTION}", Name: "Action", Kind: KindChoice, Value: "find",
@@ -389,7 +389,7 @@ var adCatalog = []Tool{
 		},
 	},
 	{
-		Name: "GetADUsers · list users", Binary: "GetADUsers.py", Category: "ad enum",
+		Name: "GetADUsers · list users", Binary: "impacket-GetADUsers", Category: "ad enum",
 		Desc: "Dump all domain users (and lastlogon/pwdLastSet) over LDAP (impacket)",
 		Flags: []Flag{
 			{Flag: "-all", Name: "All users", Kind: KindBool, Enabled: true, Desc: "List every user, not just active ones"},
@@ -400,7 +400,7 @@ var adCatalog = []Tool{
 		},
 	},
 	{
-		Name: "lookupsid · RID brute", Binary: "lookupsid.py", Category: "ad enum",
+		Name: "lookupsid · RID brute", Binary: "impacket-lookupsid", Category: "ad enum",
 		Desc: "Enumerate domain users/groups by brute-forcing RIDs via MS-LSAT (impacket)",
 		Flags: []Flag{
 			{Name: "Target", Kind: KindString, Positional: true, Required: true,
@@ -421,7 +421,7 @@ var adCatalog = []Tool{
 		},
 	},
 	{
-		Name: "atexec · task exec", Binary: "atexec.py", Category: "ad movement",
+		Name: "atexec · task exec", Binary: "impacket-atexec", Category: "ad movement",
 		Desc: "Run a command via the Windows Task Scheduler over SMB (impacket)",
 		Flags: []Flag{
 			{Name: "Target", Kind: KindString, Positional: true, Required: true,
@@ -431,7 +431,7 @@ var adCatalog = []Tool{
 		},
 	},
 	{
-		Name: "smbexec · semi-interactive", Binary: "smbexec.py", Category: "ad movement",
+		Name: "smbexec · semi-interactive", Binary: "impacket-smbexec", Category: "ad movement",
 		Desc: "Semi-interactive shell over SMB using a service — quieter than psexec (impacket)",
 		Flags: []Flag{
 			{Name: "Target", Kind: KindString, Positional: true, Required: true,
@@ -440,7 +440,7 @@ var adCatalog = []Tool{
 		},
 	},
 	{
-		Name: "dcomexec · DCOM exec", Binary: "dcomexec.py", Category: "ad movement",
+		Name: "dcomexec · DCOM exec", Binary: "impacket-dcomexec", Category: "ad movement",
 		Desc: "Execute commands via DCOM (MMC20/ShellWindows) — an alternative to wmiexec (impacket)",
 		Flags: []Flag{
 			{Name: "Target", Kind: KindString, Positional: true, Required: true,
