@@ -52,6 +52,11 @@ type Tool struct {
 	Desc     string
 	Category string // workflow stage, e.g. "recon", "web fuzzing"
 	Flags    []Flag
+	// PositionalsFirst emits positional args right after the binary, before any
+	// option flags. Needed for argparse tools whose flags greedily consume the
+	// next token (e.g. netexec's --users), which would otherwise swallow the
+	// trailing target and leave the required positional missing.
+	PositionalsFirst bool
 }
 
 // FilterValue implements list.Item so Tools can live in a bubbles list.
@@ -113,7 +118,13 @@ func (t Tool) Command() string {
 		}
 	}
 
-	// Positional args (targets, URLs) go at the end by convention.
+	// Positionals go at the end by convention; PositionalsFirst tools place them
+	// right after the binary so option flags can't swallow the target.
+	if t.PositionalsFirst {
+		out := append([]string{parts[0]}, positionals...)
+		out = append(out, parts[1:]...)
+		return strings.Join(out, " ")
+	}
 	parts = append(parts, positionals...)
 	return strings.Join(parts, " ")
 }

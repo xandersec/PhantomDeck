@@ -16,7 +16,8 @@ var adCatalog = []Tool{
 	// ── Enumeration ────────────────────────────────────────────────────────
 	{
 		Name: "netexec", Binary: "nxc {PROTO}", Category: "enumeration",
-		Desc: "Swiss-army AD sweeper (ex-CrackMapExec) across many protocols",
+		Desc:             "Swiss-army AD sweeper (ex-CrackMapExec) across many protocols",
+		PositionalsFirst: true, // nxc <proto> <target> [opts] — target must precede --users/--groups etc.
 		Flags: []Flag{
 			{Flag: "{PROTO}", Name: "Protocol", Kind: KindChoice, Value: "smb",
 				Choices: []string{"smb", "ldap", "winrm", "mssql", "rdp", "wmi", "ssh", "ftp", "nfs"},
