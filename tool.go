@@ -43,6 +43,9 @@ type Flag struct {
 	Required bool
 	// Positional emits just the Value (no Flag token), used for targets/URLs.
 	Positional bool
+	// Protos restricts a flag to certain values of the tool's {PROTO} choice
+	// (e.g. netexec's --shares is SMB-only). Empty means it applies to all.
+	Protos []string
 }
 
 // Tool is a single command-line program with a curated set of flags.
@@ -95,10 +98,14 @@ func (t Tool) Command() string {
 
 	parts := []string{base}
 	var positionals []string
+	proto := t.activeProto()
 
 	for _, f := range t.Flags {
 		if isPlaceholder(f.Flag) {
 			continue // already substituted into the template above
+		}
+		if !flagApplies(f, proto) {
+			continue // flag doesn't apply to the selected protocol
 		}
 		switch f.Kind {
 		case KindBool:
@@ -130,10 +137,34 @@ func (t Tool) Command() string {
 }
 
 // MissingRequired returns the names of required flags that have no value yet.
+// activeProto returns the current value of the tool's {PROTO} choice flag, or
+// "" if it has none. Used to hide/skip flags that don't apply to that protocol.
+func (t Tool) activeProto() string {
+	for _, f := range t.Flags {
+		if isPlaceholder(f.Flag) && f.Kind == KindChoice {
+			return strings.TrimSpace(f.Value)
+		}
+	}
+	return ""
+}
+
+func flagApplies(f Flag, proto string) bool {
+	if len(f.Protos) == 0 {
+		return true
+	}
+	for _, p := range f.Protos {
+		if p == proto {
+			return true
+		}
+	}
+	return false
+}
+
 func (t Tool) MissingRequired() []string {
+	proto := t.activeProto()
 	var missing []string
 	for _, f := range t.Flags {
-		if !f.Required {
+		if !f.Required || !flagApplies(f, proto) {
 			continue
 		}
 		if f.Kind == KindBool {

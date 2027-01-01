@@ -1231,6 +1231,24 @@ function shellQuote(s) {
 }
 // buildCommand assembles the command string from current + work, exactly as
 // the Go side does, for the live preview and the Copy button.
+// currentProto returns the value of the selected tool's {PROTO} choice (netexec),
+// or "" if it has none; flagApplies hides/skips flags that protocol can't take.
+function currentProto() {
+  const flags = (current && current.Flags) || [];
+  for (let i = 0; i < flags.length; i++)
+    if (isPlaceholder(flags[i].Flag) && flags[i].Kind === CHOICE) return (work[i].value || "").trim();
+  return "";
+}
+function flagApplies(f) {
+  return !f.Protos || !f.Protos.length || f.Protos.includes(currentProto());
+}
+function applyProtoVisibility() {
+  document.querySelectorAll(".flags .flag").forEach((row) => {
+    const f = (current && current.Flags || [])[+row.dataset.fi];
+    if (f) row.hidden = !flagApplies(f);
+  });
+}
+
 function buildCommand() {
   if (!current) return "";
   const flags = current.Flags || [];
@@ -1245,6 +1263,7 @@ function buildCommand() {
   const positionals = [];
   flags.forEach((f, i) => {
     if (isPlaceholder(f.Flag)) return;
+    if (!flagApplies(f)) return;
     if (f.Kind === BOOL) {
       if (work[i].enabled) parts.push(f.Flag);
       return;
@@ -1266,7 +1285,7 @@ function missingRequired() {
   if (!current) return [];
   const miss = [];
   (current.Flags || []).forEach((f, i) => {
-    if (!f.Required) return;
+    if (!f.Required || !flagApplies(f)) return;
     if (f.Kind === BOOL) {
       if (!work[i].enabled) miss.push(f.Name);
     } else if (!(work[i].value || "").trim()) {
@@ -1576,6 +1595,8 @@ function renderDetail() {
 function flagRow(f, i) {
   const row = document.createElement("div");
   row.className = "flag";
+  row.dataset.fi = i;
+  if (!flagApplies(f)) row.hidden = true;
 
   const label = document.createElement("div");
   label.className = "label";
@@ -1603,7 +1624,11 @@ function flagRow(f, i) {
     const s = document.createElement("select");
     for (const c of f.Choices || []) s.append(new Option(c, c));
     s.value = work[i].value;
-    s.addEventListener("change", () => { work[i].value = s.value; updateCmd(); });
+    s.addEventListener("change", () => {
+      work[i].value = s.value;
+      if (isPlaceholder(f.Flag)) applyProtoVisibility();
+      updateCmd();
+    });
     ctl.append(s);
   } else {
     const inp = document.createElement("input");
